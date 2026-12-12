@@ -1,10 +1,10 @@
-"""可轉債雷達：研究 App 第一版（Streamlit）。
+"""CB Radar 2.0 研究 App（Streamlit）。
 
 在自己電腦執行：
   pip install -r requirements.txt
   streamlit run app.py
 
-只讀 data/ 裡已經算好的結果，不重新計算任何數字。
+使用 data/ 每日行情快照計算股票指標及研究特徵。
 """
 from pathlib import Path
 
@@ -17,7 +17,7 @@ import metrics as M
 
 DATA = Path(__file__).parent / "data"
 
-st.set_page_config(page_title="可轉債雷達", page_icon="📈", layout="wide")
+st.set_page_config(page_title="CB Radar 2.0｜可轉債雷達", page_icon="📈", layout="wide")
 
 
 # ── 讀資料 ──────────────────────────────────────────────
@@ -98,10 +98,10 @@ if not days:
     st.error("data 資料夾裡還沒有 daily_*.csv。請先執行 fetch.py 和 build.py。")
     st.stop()
 
-PAGES = ["首頁", "新手專區", "可轉債清單", "指標分析", "個股頁", "資料品質", "方法說明"]
+PAGES = ["首頁", "新手專區", "可轉債清單", "指標分析", "股票分析", "個股頁", "資料品質", "方法說明"]
 st.session_state.setdefault("page", "首頁")
 with st.sidebar:
-    st.title("可轉債雷達")
+    st.title("可轉債雷達 2.0")
     st.radio("頁面", PAGES, key="page", label_visibility="collapsed")
     day = st.selectbox("資料日期", days[::-1], index=0)
     st.caption("每個交易日 17:30 自動更新。僅供研究，不構成投資建議。")
@@ -940,6 +940,11 @@ def page_method():
 """)
 
 
-{"首頁": page_home, "新手專區": page_beginner, "可轉債清單": page_list, "指標分析": page_metrics,
+def page_stock():
+    from stock_page import render
+    render(load_history(), day)
+
+
+{"股票分析": page_stock, "首頁": page_home, "新手專區": page_beginner, "可轉債清單": page_list, "指標分析": page_metrics,
  "個股頁": page_detail,
  "資料品質": page_quality, "方法說明": page_method}[st.session_state.page]()

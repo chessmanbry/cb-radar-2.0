@@ -1,8 +1,56 @@
-# 可轉債資料整合
+# CB Radar 2.0
+
+用台灣普通股的歷史收盤價和可轉債（CB）行情研究同一家公司的股債走勢。本專案 fork 自 [tiffany950503-prog/cb-radar](https://github.com/tiffany950503-prog/cb-radar)，沿用原作的 Streamlit 網站、資料蒐集程式和提交歷史。此次盤點的基底為 [20b663a](https://github.com/tiffany950503-prog/cb-radar/commit/20b663af9df5af91e60c7d42d9e90380b23df5b7)。上游未附獨立 LICENSE。
+
+## 啟動股票分析
+
+使用 Python 3.12 或 3.13，在專案目錄執行：
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+streamlit run app.py
+```
+
+在左欄選「股票分析」與資料日期，再用股票代碼或債券名稱搜尋。上下兩張圖使用各自的價格單位，下方資料表可逐日查看 RSI、MACD、CB 成交量及轉換溢價率。技術指標以報價日期可核對的收盤價計算，資料中斷時，5 筆有效觀測可能橫跨超過 5 個交易日。
+
+## 資料盤點
+
+| 項目 | 在基底版本確認的內容 |
+| --- | --- |
+| 儲存與讀取 | `fetch.py` 抓原始資料，`build.py` 將結果寫入 SQLite 的 `daily` 表與每日 CSV。網站透過 `app.py` 的快取讀取 CSV，既有指標在 `metrics.py`。 |
+| 覆蓋範圍 | 2026-10-19 至 2026-12-11，38 個快照、14,691 筆債券日資料、332 個股票代碼與 416 個 CB 代碼。27 個快照有可核對日期的普通股收盤價。 |
+| 普通股 | 每日表有 `stock_close`。缺少股票開盤、最高、最低與成交量。多檔 CB 對應同一股票時，當日只採計一筆一致的收盤價。 |
+| 可轉債 | `cb_close`、`volume`、`premium` 分別是債券收盤價、成交張數、溢價率。日期缺漏或不符的報價會留白。 |
+| 發行履歷 | 現有快照以存續債券為主。研究模型 C 需取得可追溯的歷次公開發行事件後才能驗證。 |
+
+## 樣本外研究
+
+研究依賴可獨立安裝。macOS 的 XGBoost 需要 OpenMP，通常可用 `brew install libomp` 安裝。
+
+```sh
+python -m pip install -r requirements-research.txt
+python -m unittest -v test_stock_research
+python research_models.py
+```
+
+「股票分析」頁的「全體樣本的模型比較」也可執行同一實驗，範圍截至側欄所選日期。Ridge 與 XGBoost 各自比較 A（股票近 1、5 個快照的報酬）與 B（A 加同日成交 CB 的平均收盤價與總成交量）。兩組使用相同的股票及觀測日。目標是下一個有全市場快照日期的普通股收盤價報酬，該股當天缺價則排除。此資料集使用原始收盤價，報酬會受除權息等價格調整影響。
+
+最後 20 個有效特徵日期作為測試期。訓練至少需要 60 個有效特徵日期，且每筆訓練標籤日期都要早於測試起點。指標為樣本外平均絕對誤差（百分點）。基底資料經日期、價格和共同樣本篩選後有 2,354 筆，涵蓋 16 個特徵日期，程式會回報歷史不足。單元測試另用合成資料驗證完整訓練流程。
+
+| 外部套件 | 用途 | 上游授權 |
+| --- | --- | --- |
+| [ta](https://github.com/bukosabino/ta) | SMA、EMA、RSI、MACD、布林通道 | MIT |
+| [Plotly](https://github.com/plotly/plotly.py) | 股債共用日期軸的互動圖表 | MIT |
+| [scikit-learn](https://github.com/scikit-learn/scikit-learn) | 標準化、Ridge 基準與誤差評估 | BSD-3-Clause |
+| [XGBoost](https://github.com/dmlc/xgboost) | 梯度提升樹模型比較 | Apache-2.0 |
+
+## 原專案資料流程
 
 每個交易日收盤後抓可轉債、股價、法人資料，串成一張表，算出每檔可轉債的轉換價值和溢價率。
 
-最後更新：2026-10-22（第一版完成，已用華星光三、今國光三實際驗證）
+原版紀錄：2026-10-22（第一版完成，已用華星光三、今國光三實際驗證）
 
 ## 檔案
 

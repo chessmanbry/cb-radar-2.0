@@ -34,3 +34,4 @@
 2026-12-15 15:00,2026-12-14,FAILED,"RuntimeError: 試了 4 次都失敗：ConnectionError: HTTPSConnectionPool(host='www.tpex.org.tw', port=443): Read timed out."
 2026-12-15 16:50,2026-12-14,OK,
 2026-12-16 02:24,2026-12-15,OK,
+2026-12-16 19:05,2026-12-16,OK,

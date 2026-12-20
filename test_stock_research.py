@@ -48,7 +48,7 @@ class StockResearchTest(unittest.TestCase):
         self.assertEqual(test["date"].nunique(), 20)
         self.assertIsNone(split(frame.head(25)))
         scores = evaluate(train, test)
-        self.assertEqual(len(scores), 4)
+        self.assertEqual(len(scores), 10)
         self.assertTrue(np.isfinite(scores.iloc[:, -1]).all())
 
     def test_stale_quote_never_becomes_return_label(self):

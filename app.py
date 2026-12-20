@@ -98,13 +98,18 @@ if not days:
     st.error("data 資料夾裡還沒有 daily_*.csv。請先執行 fetch.py 和 build.py。")
     st.stop()
 
-PAGES = ["首頁", "新手專區", "可轉債清單", "指標分析", "股票分析", "個股頁", "資料品質", "方法說明"]
+MARKET = Path(__file__).parent / "market" / "dist"
+PAGES = ["首頁", "股債看盤", "新手專區", "可轉債清單", "指標分析", "股票分析", "個股頁", "資料品質", "方法說明"]
 st.session_state.setdefault("page", "首頁")
 with st.sidebar:
     st.title("可轉債雷達 2.0")
     st.radio("頁面", PAGES, key="page", label_visibility="collapsed")
-    day = st.selectbox("資料日期", days[::-1], index=0)
-    st.caption("每個交易日 17:30 自動更新。僅供研究，不構成投資建議。")
+    if st.session_state.page == "股債看盤":
+        day = days[-1]
+        st.caption("線圖與債券各自標示資料日期。")
+    else:
+        day = st.selectbox("資料日期", days[::-1], index=0)
+    st.caption("盤後資料，僅供研究。")
 
 df = load_day(day)
 quality = load_quality()
@@ -114,6 +119,8 @@ q_today = quality[quality["date"] == day].iloc[0] if not quality.empty and (qual
 # ── 首頁 ────────────────────────────────────────────────
 def page_home():
     st.header(f"{day} 盤後")
+    st.button("開啟股債看盤　·　K 線、畫線與券商分點", type="primary",
+              on_click=st.session_state.update, args=({"page": "股債看盤"},))
     disc, inst, put = alerts.find_alerts(df, day)
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("上市櫃可轉債", f"{len(df)} 檔")
@@ -940,11 +947,21 @@ def page_method():
 """)
 
 
+def page_market():
+    if not (MARKET / "index.html").exists() or not (MARKET / "snapshot.json").exists():
+        st.info("首次啟動請先建置看盤介面。可在專案根目錄執行下列指令。")
+        st.code("python market_data.py --days 168\npython disclosures.py\npython market_snapshot.py\nnpm --prefix market ci\nnpm --prefix market run build", language="bash")
+        return
+    from streamlit.components.v1 import declare_component
+    component = declare_component("cb_market", path=str(MARKET))
+    component(key="cb-market")
+
+
 def page_stock():
     from stock_page import render
     render(load_history(), day)
 
 
-{"股票分析": page_stock, "首頁": page_home, "新手專區": page_beginner, "可轉債清單": page_list, "指標分析": page_metrics,
+{"股債看盤": page_market, "股票分析": page_stock, "首頁": page_home, "新手專區": page_beginner, "可轉債清單": page_list, "指標分析": page_metrics,
  "個股頁": page_detail,
  "資料品質": page_quality, "方法說明": page_method}[st.session_state.page]()

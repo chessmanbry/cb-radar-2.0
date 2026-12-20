@@ -46,8 +46,9 @@ def render(history, day):
         st.write("用相同的股票與日期，比較只看現股（A）和加入 CB 行情（B）"
                  "預測下一個快照收盤報酬的平均絕對誤差。")
         if st.button("執行樣本外比較"):
-            from research_models import samples, split, evaluate, MIN_TRAIN_DATES, TEST_DATES
-            frame = samples(history)
+            from research_models import research_frame, split, evaluate, MIN_TRAIN_DATES, TEST_DATES
+            frame, source = research_frame(day, history)
+            st.caption(source)
             folds = split(frame)
             st.caption(f"截至 {day}，有 {len(frame)} 筆共同樣本，涵蓋 "
                        f"{frame['date'].nunique()} 個有效特徵日期。")
@@ -63,3 +64,20 @@ def render(history, day):
                     st.error(f"研究環境尚未就緒。請依 README 安裝 requirements-research.txt。{exc}")
                 else:
                     st.dataframe(results, hide_index=True)
+                    if results.attrs["missing"]:
+                        st.warning("未載入的模型：" + "、".join(results.attrs["missing"]))
+
+    with st.expander("Kronos-mini 個股歷史驗證"):
+        st.write("每次只輸入先前 60 筆日 K，逐日驗證最後 20 筆。模型與權重由研究端載入。")
+        if st.button("驗證所選股票"):
+            from kronos_check import check
+            try:
+                rows = check(stock, day)
+            except (ImportError, ValueError, RuntimeError, OSError) as exc:
+                st.info(f"請確認日 K 和 Kronos 研究環境。{exc}")
+            else:
+                actual = rows["實際報酬 (%)"]
+                error = (actual - rows["Kronos-mini (%)"]).abs().mean()
+                st.write(f"平均絕對誤差（百分點）　Kronos-mini {error:.4f}　"
+                         f"零報酬基準 {actual.abs().mean():.4f}")
+                st.dataframe(rows, hide_index=True)

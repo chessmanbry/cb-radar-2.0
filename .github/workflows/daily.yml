@@ -43,6 +43,9 @@ jobs:
           else
             python backfill.py --auto
           fi
+      - name: 收集 CB 發行與庫藏股決議（含前一晚）
+        if: always()
+        run: python disclosures.py --days 7
       - name: 把結果（含失敗紀錄）存回 repo
         if: always()
         run: |

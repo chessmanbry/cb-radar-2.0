@@ -1,50 +1,113 @@
 # CB Radar 2.0
 
-用台灣普通股的歷史收盤價和可轉債（CB）行情研究同一家公司的股債走勢。本專案 fork 自 [tiffany950503-prog/cb-radar](https://github.com/tiffany950503-prog/cb-radar)，沿用原作的 Streamlit 網站、資料蒐集程式和提交歷史。此次盤點的基底為 [20b663a](https://github.com/tiffany950503-prog/cb-radar/commit/20b663af9df5af91e60c7d42d9e90380b23df5b7)。上游未附獨立 LICENSE。
+研究台股公司宣布發行可轉債（CB）、買回庫藏股前後，股價、成交量與券商分點如何變化。沿用 [tiffany950503-prog/cb-radar](https://github.com/tiffany950503-prog/cb-radar) 的 Streamlit、SQLite、每日快照與 Git 歷史，2.0 新增共用的網頁和 Capacitor 看盤介面，以及可重跑的模型比較。開發進度見 [PR #1](https://github.com/chessmanbry/cb-radar-2.0/pull/1)。
 
-## 啟動股票分析
+## 先試一筆公告
 
-使用 Python 3.12 或 3.13，在專案目錄執行：
+「股債看盤」預設開啟大豐電（6184）。這家公司在 [11 月 9 日](data/disclosures/2026-11-09.json)決議發行 CB，在 [12 月 3 日](data/disclosures/2026-12-03.json)決議買回庫藏股。「兩類皆有」會列出兩筆，「同日雙公告」會排除這組不同日的事件。點 K 線下方任一公告即可查看個別反應。
+
+1. 進入「股債看盤 → 券商分點」，選「庫藏股買回」，再選 2026-12-11 大立（4716）。也可從個股 K 線下方的公告進入。
+2. 預設看前後各 5 個已收錄交易日。公告日獨立列出，避免把盤後消息當作當天盤中就已知。可切成 1 日、10 日或單日。
+3. 不需帳號即可讀公告主旨、發言時間、前收、後期收盤和前後成交量比。要看籌碼，匯入有權使用的分點 CSV，或在個人環境輸入自己的 FinMind Sponsor Token。
+4. 切換「同日雙公告」尋找同一公司在同一發言日宣布發行 CB 及買回股份的紀錄。若清單空白，代表收錄的主旨中未配對成功。仍可手動選股及指定基準日。
+
+「技術線圖」有日、週、月 K，支援均線、布林通道、成交量、MACD、RSI、KDJ。選趨勢線或斐波那契回撤後點兩個位置，水平線只要一點。畫線依股票與週期存在裝置，自選股也保留在本機。「可轉債」另列債券行情、發行履歷、實際發行日後 5 與 20 筆現股價格報酬。
+
+## 分點怎麼讀
+
+- 每個分點按代號合併各價位，用成交股數加權計算買進與賣出均價。每日淨買超最大的 15 個正值加上淨賣超最大的 15 個負值，得到當日淨額。期間集中度等於逐日淨額合計除以期間總成交股數。選取概念參考 [CMoney 公開介紹](https://www.cmoney.tw/notes/note-detail.aspx?cid=22814&nid=1149)，此處自行計算，不保證與其他軟體相同。
+- 只在觀察期完整、每日買進與賣出股數分別等於日 K 成交量時比較集中度。明細缺漏或交易範圍不同時，仍能檢視已載入的分點排名。完整時還會顯示淨額增加最多的分點與後期買超天數。賣超縮小也會使淨額增加，應一起看後期正負號。
+- 同一分點可能代理多位投資人。這些數字無法證實特定主力進場、公司實際買回或公告造成股價變化。
+- [FinMind 分點資料說明](https://finmind.github.io/tutor/TaiwanMarket/Chip/)列有權限和使用限制。每個查詢日消耗一次請求。Token 只送到 FinMind，查詢時清空輸入欄，不寫入專案或裝置儲存空間。請勿在公用服務共享帳號、快取或轉發明細。對外展示資料須另確認授權。
+
+CSV 支援 UTF-8 及 Big5，日期為 YYYY-MM-DD，股數單位為股，可將多日合併成一檔。保留分點代號的前導零。檔案只在本機解析，欄名可用下列任一列。
+
+```csv
+日期,股票代碼,分點代號,分點名稱,價格,買進股數,賣出股數
+```
+
+```csv
+date,stock_id,securities_trader_id,securities_trader,price,buy,sell
+```
+
+## 在本機啟動
+
+開發版使用 Python 3.13、Node.js 24 和 npm。macOS 若無 OpenMP，可先用 `brew install libomp` 準備 XGBoost 和 LightGBM 的執行環境。
 
 ```sh
+git clone --branch codex/stock-research https://github.com/chessmanbry/cb-radar-2.0.git
+cd cb-radar-2.0
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-research.txt
+python market_data.py --end 2026-12-18 --days 168
+python disclosures.py --end 2026-12-20 --days 168
+python market_snapshot.py --through 2026-12-20 --research
+npm --prefix market ci
+npm --prefix market run build
 streamlit run app.py
 ```
 
-在左欄選「股票分析」與資料日期，再用股票代碼或債券名稱搜尋。上下兩張圖使用各自的價格單位，下方資料表可逐日查看 RSI、MACD、CB 成交量及轉換溢價率。技術指標以報價日期可核對的收盤價計算，資料中斷時，5 筆有效觀測可能橫跨超過 5 個交易日。
+以上日期用於重現研究。追蹤近期資料可省略 `--end` 和 `--through`。只想看盤可改裝 `requirements.txt`，匯出時省略 `--research`。只開前端可執行 `npm --prefix market run dev`。
 
-## 資料盤點
-
-| 項目 | 在基底版本確認的內容 |
+| 程式 | 資料及更新方式 |
 | --- | --- |
-| 儲存與讀取 | `fetch.py` 抓原始資料，`build.py` 將結果寫入 SQLite 的 `daily` 表與每日 CSV。網站透過 `app.py` 的快取讀取 CSV，既有指標在 `metrics.py`。 |
-| 覆蓋範圍 | 2026-10-19 至 2026-12-11，38 個快照、14,691 筆債券日資料、332 個股票代碼與 416 個 CB 代碼。27 個快照有可核對日期的普通股收盤價。 |
-| 普通股 | 每日表有 `stock_close`。缺少股票開盤、最高、最低與成交量。多檔 CB 對應同一股票時，當日只採計一筆一致的收盤價。 |
-| 可轉債 | `cb_close`、`volume`、`premium` 分別是債券收盤價、成交張數、溢價率。日期缺漏或不符的報價會留白。 |
-| 發行履歷 | 現有快照以存續債券為主。研究模型 C 需取得可追溯的歷次公開發行事件後才能驗證。 |
+| `market_data.py` | 收集證交所上市、櫃買中心上櫃和 CB 盤後日報，檢核日期、價量後存入本機 `data/market-cache/`。天數為日曆天，第一次下載需數分鐘，重跑可補缺。 |
+| `disclosures.py` | 從[公開資訊觀測站當日重大訊息](https://mopsov.twse.com.tw/mops/web/t05st02)逐日收錄候選公告至 `data/disclosures/`。報表含前一晚，依發言日期、時間、公司、類別及主旨去重。主旨規則排除更正、展延與執行完畢等，可能漏列或誤列，請核對原文。 |
+| `market_snapshot.py` | 合併日報、存續債券 CSV、歷史條款和可對應股票的公告，輸出 `market/public/snapshot.json`。未收錄的發行、停牌日、缺價日不補值，歷史條款涵蓋範圍受封存資料限制。 |
+| `app.py` | 首頁進入「股債看盤」載入建置時的快照。「股票分析」按側欄日期提供股債指標與研究。 |
 
-## 樣本外研究
+每日工作流程已加上最近七個日曆日的公告補抓。排程須在預設分支啟用 GitHub Actions 後才會執行，不會自動發佈網站或 App。更新本機資料後重新匯出快照並建置。看盤右上角更新按鈕只向 FinMind 查詢所選股票近一年日 K。
 
-研究依賴可獨立安裝。macOS 的 XGBoost 需要 OpenMP，通常可用 `brew install libomp` 安裝。
+## iOS 和 Android
+
+網頁與 App 共用 `market/src`、[KLineCharts](https://github.com/klinecharts/KLineChart) 和資料快照。[Capacitor](https://github.com/ionic-team/capacitor) 封裝看盤，不需在手機執行 Python。完整研究與模型訓練保留在 Python 端。
 
 ```sh
-python -m pip install -r requirements-research.txt
-python -m unittest -v test_stock_research
-python research_models.py
+npm --prefix market run sync
+npm --prefix market run ios
+npm --prefix market run android
 ```
 
-「股票分析」頁的「全體樣本的模型比較」也可執行同一實驗，範圍截至側欄所選日期。Ridge 與 XGBoost 各自比較 A（股票近 1、5 個快照的報酬）與 B（A 加同日成交 CB 的平均收盤價與總成交量）。兩組使用相同的股票及觀測日。目標是下一個有全市場快照日期的普通股收盤價報酬，該股當天缺價則排除。此資料集使用原始收盤價，報酬會受除權息等價格調整影響。
+同步後按需要開啟其中一個平台。iOS 用 Xcode，最低 iOS 16。Android 用 Android Studio、SDK 37，最低 API 26。正式發行需另外設定簽章與資料授權。應用程式識別碼為 `io.github.chessmanbry.cbradar`。
 
-最後 20 個有效特徵日期作為測試期。訓練至少需要 60 個有效特徵日期，且每筆訓練標籤日期都要早於測試起點。指標為樣本外平均絕對誤差（百分點）。基底資料經日期、價格和共同樣本篩選後有 2,354 筆，涵蓋 16 個特徵日期，程式會回報歷史不足。單元測試另用合成資料驗證完整訓練流程。
+## 模型比較
 
-| 外部套件 | 用途 | 上游授權 |
-| --- | --- | --- |
-| [ta](https://github.com/bukosabino/ta) | SMA、EMA、RSI、MACD、布林通道 | MIT |
-| [Plotly](https://github.com/plotly/plotly.py) | 股債共用日期軸的互動圖表 | MIT |
-| [scikit-learn](https://github.com/scikit-learn/scikit-learn) | 標準化、Ridge 基準與誤差評估 | BSD-3-Clause |
-| [XGBoost](https://github.com/dmlc/xgboost) | 梯度提升樹模型比較 | Apache-2.0 |
+`python research_models.py` 比較相同股票與日期。A 使用現股近 1、5 期報酬，B 加入同公司當天有成交 CB 的平均收盤價與總成交張數。歷史日報以債券代號前四碼對應股票並排除名稱含 E 的債券，代碼對應有誤差風險。目標為下一份日報的現股收盤報酬。原始價格受除權息影響。缺漏日報會改變觀測間隔。
+
+至少 60 個訓練日期，最後 20 個有效特徵日期留作測試，訓練標籤須早於測試起點。以下為 2026-07-06 至 12-18 共 114 份日報的單次結果，訓練 14,165 筆，測試 2,900 筆。測試特徵日期從 11-20 至 12-17。平均絕對誤差單位為百分點，越小越好。
+
+| 演算法 | A 現股 | B 現股加 CB |
+| --- | ---: | ---: |
+| [Ridge](https://github.com/scikit-learn/scikit-learn) | 4.0518 | 4.0508 |
+| [Random Forest](https://github.com/scikit-learn/scikit-learn) | 4.1281 | 4.0882 |
+| [XGBoost](https://github.com/dmlc/xgboost) | 4.1478 | 4.1329 |
+| [LightGBM](https://github.com/microsoft/LightGBM) | 4.1519 | 4.1455 |
+| [CatBoost](https://github.com/catboost/catboost) | 4.1676 | 4.1919 |
+
+四個模型的誤差略降，CatBoost 上升。單一測試期不足以推論未來表現。公告與分點目前用於事件分析，沒有納入 A/B 模型，避免混用發行日和決議日。
+
+### 選配 Kronos-mini
+
+[官方 Kronos 程式](https://github.com/shiyu-coder/Kronos)獨立載入，模型及 tokenizer 的版本固定於 `kronos_check.py`。首次執行需連線至 Hugging Face。每次只讀過去 60 根日 K，逐日驗證最後 20 筆。
+
+```sh
+python -m pip install -r requirements-kronos.txt
+git clone https://github.com/shiyu-coder/Kronos.git .kronos
+git -C .kronos checkout 67b630e67f6a18c9e9be918d9b4337c960db1e9a
+python kronos_check.py 3033 --through 2026-12-18
+```
+
+3033 的單股測試誤差為 2.6510 百分點，預測零報酬的基準為 2.4370 百分點。這次 Kronos 誤差較大。樣本和上表不同，請分開解讀。
+
+### 驗證
+
+```sh
+python -m unittest -v test_stock_research test_disclosures
+npm --prefix market test
+```
+
+圖表與指標亦使用 [Plotly](https://github.com/plotly/plotly.py) 和 [ta](https://github.com/bukosabino/ta)。原專案未附獨立 LICENSE。請保留來源，發布前分別確認原作者、外部套件、模型權重及資料的使用條件。本專案供研究，無下單功能。
 
 ## 原專案資料流程
 

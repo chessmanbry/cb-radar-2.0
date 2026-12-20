@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c131c">
+  <title>CB Radar 2.0 · 股債看盤</title>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./" aria-label="CB Radar 首頁"><i data-lucide="radar"></i>CB Radar <small>2.0</small></a>
+    <button id="find" class="compact"><i data-lucide="search"></i>選股</button>
+    <span class="stamp" id="stamp"></span>
+  </header>
+  <main>
+    <aside id="picker">
+      <div class="search"><i data-lucide="search"></i><input id="search" type="search" placeholder="股票代碼、公司或 CB" aria-label="搜尋股票"><button class="compact" id="close-picker" aria-label="關閉選股"><i data-lucide="x"></i></button></div>
+      <div class="filters" id="filters">
+        <button data-filter="cb" class="selected">有 CB</button>
+        <button data-filter="all">全部</button>
+        <button data-filter="star">自選</button>
+      </div>
+      <div class="list-head"><span id="count"></span><span>收盤 / 漲跌幅</span></div>
+      <div id="list"></div>
+    </aside>
+    <section class="workbench">
+      <div class="ticker">
+        <div class="identity">
+          <button id="favorite" aria-label="加入自選"><i data-lucide="star"></i></button>
+          <div><h1 id="name">讀取行情中</h1><small id="symbol"></small></div>
+        </div>
+        <div class="quote"><strong id="last"></strong><span id="change"></span></div>
+        <div class="asof"><span id="source"></span><button id="refresh" title="向 FinMind 更新本檔日 K" aria-label="更新本檔日 K"><i data-lucide="refresh-cw"></i></button></div>
+      </div>
+      <div id="notice" role="status"></div>
+      <nav id="tabs">
+        <button data-tab="chart" class="selected"><i data-lucide="chart-candlestick"></i>技術線圖</button>
+        <button data-tab="brokers"><i data-lucide="landmark"></i>券商分點</button>
+        <button data-tab="bonds"><i data-lucide="layers"></i>可轉債</button>
+        <button data-tab="research"><i data-lucide="flask-conical"></i>模型比較</button>
+      </nav>
+      <article id="chart">
+        <div class="tools">
+          <div id="periods" class="group">
+            <button class="selected" data-period="day">日 K</button>
+            <button data-period="week">週 K</button>
+            <button data-period="month">月 K</button>
+          </div>
+          <select id="average" aria-label="主圖指標"><option value="MA">均線</option><option value="BOLL">布林通道</option><option value="EMA">EMA</option><option value="">無主圖指標</option></select>
+          <select id="indicator" aria-label="副圖指標"><option value="VOL">成交量</option><option>MACD</option><option>RSI</option><option>KDJ</option></select>
+          <div id="draw" class="group">
+            <button data-tool="segment" title="趨勢線" aria-label="趨勢線"><i data-lucide="spline"></i><span>趨勢線</span></button>
+            <button data-tool="horizontalStraightLine" title="水平線" aria-label="水平線"><i data-lucide="minus"></i><span>水平線</span></button>
+            <button data-tool="fibonacciLine" title="斐波那契回撤" aria-label="斐波那契回撤"><i data-lucide="list-filter"></i><span>回撤</span></button>
+            <button id="undo" title="復原上一筆" aria-label="復原上一筆"><i data-lucide="undo-2"></i></button>
+            <button id="clear" title="清除畫線" aria-label="清除畫線"><i data-lucide="trash-2"></i></button>
+          </div>
+        </div>
+        <div id="hint" role="status"></div>
+        <div id="ohlc"></div>
+        <div id="canvas"></div>
+        <div class="foot"><span id="range"></span><span>原始股價 · 單位為元、股</span></div>
+        <div id="timeline"></div>
+      </article>
+      <article id="brokers" hidden>
+        <div class="section-title"><h2>公告前後的籌碼變化</h2><small id="dual-count"></small></div>
+        <div class="inputs events">
+          <select id="event-kind" aria-label="篩選全市場公告"><option value="all">全市場公告</option><option value="dual">同日雙公告</option><option value="both">兩類皆有（含不同日）</option><option value="cb">CB 發行</option><option value="buyback">庫藏股買回</option><option value="stock">目前個股</option></select>
+          <select id="event" aria-label="選擇公告"></select>
+        </div>
+        <p id="coverage"></p>
+        <div id="disclosure"></div>
+        <div id="reaction"></div>
+        <div class="section-title"><h2>分點買賣超</h2><input type="date" id="broker-date" aria-label="分點日期"></div>
+        <div class="inputs">
+          <input type="password" autocomplete="off" id="token" placeholder="個人 FinMind Sponsor Token" aria-label="FinMind Sponsor Token">
+          <select id="window" aria-label="觀察區間"><option value="0">單日</option><option value="1">前後 1 日</option><option value="5">前後 5 日</option><option value="10">前後 10 日</option></select>
+          <button id="query" class="primary">查詢當日</button>
+          <label class="file"><i data-lucide="upload"></i>匯入 CSV<input type="file" accept=".csv,text/csv" id="csv"></label>
+        </div>
+        <p class="info">授權碼僅送至 FinMind。匯入檔在本機處理，切換股票會清除當前結果。</p>
+        <details><summary>CSV 格式與資料來源</summary>
+          <p>支援 UTF-8 或 Big5。欄位為日期、股票代碼、分點代號、分點名稱、價格、買進股數、賣出股數，也可使用 FinMind 原始英文欄名。日期格式 YYYY-MM-DD。多日可合併於同一檔案，請提供完整明細。</p>
+          <p>FinMind 分點資料須具備 Sponsor 權限，僅供帳號本人使用。</p>
+          <p>依公開資訊觀測站主旨篩選董事會決議，以發言日配對，可能漏列或誤列。決議不代表已發行或已買回。前後取已收錄的交易日，當日另列。</p>
+          <p>集中度採每日淨買超前 15 分點合計減去淨賣超前 15 分點絕對值，期間加總後除以同期成交股數。分點是交易管道，無法識別投資人或證明主力進場。</p>
+        </details>
+        <div id="broker-result" aria-live="polite"></div>
+      </article>
+      <article id="bonds" hidden></article>
+      <article id="research" hidden></article>
+    </section>
+  </main>
+  <div id="error" role="alert" hidden></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

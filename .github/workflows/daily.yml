@@ -25,6 +25,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -46,6 +48,8 @@ jobs:
           python ownership.py
       - name: Save verified public history
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python scheduled_cache.py pack
           git config user.name "cb-bot"
@@ -53,7 +57,7 @@ jobs:
           git add data/scheduled-history data/archive data/disclosures data/daily_*.csv data/fetch_log.csv data/quality_report.csv
           if ! git diff --cached --quiet; then
             git commit -m "data: $(TZ=Asia/Taipei date +%F) daily update"
-            git push origin HEAD
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD
           fi
       - name: Build and validate snapshot
         env:
@@ -61,7 +65,7 @@ jobs:
         run: |
           test -n "$VITE_FIREBASE_CONFIG"
           python market_snapshot.py --research
-          npm --prefix market ci
+          npm --prefix market ci --ignore-scripts
           npm --prefix market test
           npm --prefix market run build
           python -c 'from publish_pages import build; build()'

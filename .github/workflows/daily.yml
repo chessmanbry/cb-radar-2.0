@@ -4,6 +4,10 @@ on:
     - cron: "30 9 * * 1-5"    # 台灣 17:30
     - cron: "30 12 * * 1-5"   # 台灣 20:30 備援
     - cron: "17 0 * * 2-6"    # 台灣 08:17 補抓
+  push:
+    branches: [codex/stock-research]
+    paths:
+      - ".github/workflows/daily.yml"
   workflow_dispatch:
 
 concurrency:

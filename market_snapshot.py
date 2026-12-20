@@ -7,6 +7,7 @@ from pathlib import Path
 
 from config import DATA_DIR
 from disclosures import events
+from ownership import enrich
 from market_data import number, read_cache
 
 OUTPUT = Path(__file__).parent / "market" / "public" / "snapshot.json"
@@ -76,7 +77,10 @@ def snapshot(through, include_research=False):
                            premium=number(row["premium"]) if dated and row.get("stock_date") == day else None)
     result = {"day": day, "stocks": stocks, "research": None,
               "calendar": [r["date"] for r in reports], "events": events(through, stocks)}
+    enrich(stocks, through)
     if include_research and reports:
+        from session_risk import fit_risk
+        result["riskModel"] = fit_risk(stocks, result["calendar"])
         from research_models import evaluate, market_samples, split, MAE
         frame = market_samples(reports)
         folds = split(frame)

@@ -2,36 +2,8 @@ import { color, eventReturn, fmt, pct, type Snapshot, type Stock } from './data'
 import { parseCSV, groupEvents, eventWindow, analyze, changes, periodStats, type Daily } from './brokers'
 import { branches } from './finmind'
 
-const $ = (id: string) => document.getElementById(id)!
-
-function table(target: HTMLElement, headers: string[], rows: string[][], signColumn = -1) {
-  const wrap = document.createElement('div')
-  wrap.className = 'table-scroll'
-  const grid = document.createElement('table')
-  const heading = grid.createTHead().insertRow()
-  headers.forEach(title => {
-    const th = document.createElement('th')
-    th.textContent = title
-    heading.append(th)
-  })
-  const body = grid.createTBody()
-  for (const row of rows) {
-    const tr = body.insertRow()
-    row.forEach((value, i) => {
-      const cell = tr.insertCell()
-      cell.textContent = value
-      if (i === signColumn) cell.className = color(parseFloat(value.replaceAll(',', '')))
-    })
-  }
-  wrap.append(grid)
-  target.append(wrap)
-}
-
-function text(target: HTMLElement, tag: string, content: string) {
-  const item = document.createElement(tag)
-  item.textContent = content
-  target.append(item)
-}
+import { $, table, text } from './ui'
+import { renderOwners } from './studies'
 
 export function renderBonds(stock: Stock, day: string) {
   const root = $('bonds')
@@ -159,6 +131,7 @@ export function brokerPanel(snapshot: Snapshot, selectStock: (code: string) => v
       for (const item of event.items) text(box,'p',item.time + '　' + item.title)
       text(box,'small','公開資訊觀測站 · 董事會決議，實際發行與買回進度須另核對。')
     } else text(box,'p','可選擇公告切換股票與日期，或自行指定基準日。')
+    renderOwners(snapshot.stocks[code], event?.date ?? (windowSize.value !== '0' ? date.value : ''))
     const days = date.value ? dates() : []
     const size = Number(windowSize.value)
     const reaction = $('reaction')

@@ -15,9 +15,11 @@
     "@capacitor/android": "9.2.0",
     "@capacitor/core": "9.2.0",
     "@capacitor/ios": "9.2.0",
+    "firebase": "13.5.1",
     "klinecharts": "9.8.12",
     "lucide": "^0.577.0",
-    "papaparse": "^5.5.3"
+    "papaparse": "^5.5.3",
+    "trading-signals": "8.4.1"
   },
   "devDependencies": {
     "@capacitor/cli": "9.2.0",

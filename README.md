@@ -2,13 +2,30 @@
 
 研究台股公司宣布發行可轉債（CB）、買回庫藏股前後，股價、成交量與券商分點如何變化。沿用 [tiffany950503-prog/cb-radar](https://github.com/tiffany950503-prog/cb-radar) 的 Streamlit、SQLite、每日快照與 Git 歷史，2.0 新增共用的網頁和 Capacitor 看盤介面，以及可重跑的模型比較。開發進度見 [PR #1](https://github.com/chessmanbry/cb-radar-2.0/pull/1)。
 
+## [開啟免費台股股票分析網站](https://chessmanbry.github.io/cb-radar-2.0/)
+
+免登入即可看盤。資料為手動更新的盤後快照，請先確認日期。
+
+- **籌碼** 以[集保股權分散表](https://data.gov.tw/dataset/11452)比較公告前後最近兩期逾 400 張、逾千張的持股占比，搭配價量。週報不含券商身分，無法確認特定主力進場。歷史檔取自 [TDCC 封存](https://github.com/wirelessr/tdcc-opendata-archive)。分點明細限使用者取得授權後自行載入。
+- **波段** 分開追蹤 CB 決議、實際發行與庫藏股決議，估算次一交易日開盤進場後 1、5、10、20 日的報酬。公告不代表已執行。
+- **當沖** 使用 trading-signals 的 ATR 和前高突破條件模擬進場與停損。日線無法確定盤中先後，提供情境範圍。邏輯迴歸估計下一交易日最低價比開盤低至少 2% 的風險，按時間切分驗證。僅供研究，無即時報價或下單功能。
+- **帳號與建議** 支援 Google、信箱註冊及驗證。管理員可查看最近 500 個已驗證帳號的工作階段與使用量及最新 100 則留言，統計不含訪客。重開頁面也計工作階段。
+
+### 部署與私人通知
+
+網站從 `codex/pages` 發布。自架時在 Firebase 啟用 Google、Email/Password、匿名登入與 Firestore，設定授權網域、套用 [存取規則](firestore.rules)，並在主控台建立 `console/owner` 文件，將 `email` 設為管理員已驗證信箱。將 Firebase Web 設定以單行 JSON 放進 `market/.env.local` 的 `VITE_FIREBASE_CONFIG`，同步修改 HTML 的 CSP、canonical、sitemap 與腳本的專案 ID。不要放入服務帳號或任何私鑰。訪客送出建議時使用匿名識別碼，每個識別碼每分鐘限一次，仍需留意濫用及免費配額。
+
+在私人 Apps Script 專案放入 [通知程式](feedback-mail/Code.gs) 和 [權限清單](feedback-mail/appsscript.json)。由管理員執行 `setup` 並授權後，確認 `digest` 觸發器及啟用信。每 15 分鐘至多轉寄 15 則新留言，無新留言時不寄。無須發布成網頁應用程式。若停用排程，後台仍可收件。
+
+完成下方建置後執行 `python publish_pages.py` 建立靜態版本，確認內容後執行 `git push origin codex/pages`。既有部署需先同步該分支。若社團想試用 [digiRunner](https://github.com/TPIsoftwareOSPO/digiRunner-Open-Source)，可另架 API 閘道測試公開快照快取與限流，目前不依賴這項服務。
+
 ## 先試一筆公告
 
 「股債看盤」預設開啟大豐電（6184）。這家公司在 [11 月 9 日](data/disclosures/2026-11-09.json)決議發行 CB，在 [12 月 3 日](data/disclosures/2026-12-03.json)決議買回庫藏股。「兩類皆有」會列出兩筆，「同日雙公告」會排除這組不同日的事件。點 K 線下方任一公告即可查看個別反應。
 
-1. 進入「股債看盤 → 券商分點」，選「庫藏股買回」，再選 2026-12-11 大立（4716）。也可從個股 K 線下方的公告進入。
+1. 進入「股債看盤 → 籌碼」，選「庫藏股買回」，再選 2026-12-11 大立（4716）。也可從個股 K 線下方的公告進入。
 2. 預設看前後各 5 個已收錄交易日。公告日獨立列出，避免把盤後消息當作當天盤中就已知。可切成 1 日、10 日或單日。
-3. 不需帳號即可讀公告主旨、發言時間、前收、後期收盤和前後成交量比。要看籌碼，匯入有權使用的分點 CSV，或在個人環境輸入自己的 FinMind Sponsor Token。
+3. 不需帳號即可讀公告主旨、發言時間、前收、後期收盤和前後成交量比。要看券商分點明細，匯入有權使用的分點 CSV，或在個人環境輸入自己的 FinMind Sponsor Token。
 4. 切換「同日雙公告」尋找同一公司在同一發言日宣布發行 CB 及買回股份的紀錄。若清單空白，代表收錄的主旨中未配對成功。仍可手動選股及指定基準日。
 
 「技術線圖」有日、週、月 K，支援均線、布林通道、成交量、MACD、RSI、KDJ。選趨勢線或斐波那契回撤後點兩個位置，水平線只要一點。畫線依股票與週期存在裝置，自選股也保留在本機。「可轉債」另列債券行情、發行履歷、實際發行日後 5 與 20 筆現股價格報酬。
@@ -44,6 +61,7 @@ source .venv/bin/activate
 python -m pip install -r requirements-research.txt
 python market_data.py --end 2026-12-18 --days 168
 python disclosures.py --end 2026-12-20 --days 168
+python ownership.py --from-week 2026-07-03
 python market_snapshot.py --through 2026-12-20 --research
 npm --prefix market ci
 npm --prefix market run build

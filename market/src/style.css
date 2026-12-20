@@ -173,3 +173,53 @@ th:first-child,td:first-child {text-align:left;position:sticky;left:0;background
   #reaction {display:grid;grid-template-columns:1fr 1fr}
   #source {max-width:68px;word-break:keep-all}
 }
+nav {overflow-x:auto;scrollbar-width:thin;gap:clamp(6px,1.7vw,26px)}
+nav button {flex:none;white-space:nowrap}
+header {gap:12px}
+#account,#suggest,#console {font-size:14px;white-space:nowrap;border:1px solid var(--border);color:var(--accent)}
+#account {background:#14283a}
+a {color:var(--accent)}
+footer {padding:18px 0;color:var(--soft);font-size:13px;line-height:1.7;border-top:1px solid var(--border);margin-top:22px}
+footer details {margin:6px 0;font-size:13px}
+.sign {font-family:Snell Roundhand,Brush Script MT,cursive;font-size:24px;font-weight:600;letter-spacing:.4px;font-style:italic;text-decoration:none}
+.cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+.metric {padding:16px;border:1px solid var(--border);border-radius:10px;background:linear-gradient(140deg,#132434,#101925)}
+.metric strong {font-size:clamp(18px,2vw,26px);display:block;margin:8px 0;overflow-wrap:anywhere}
+.metric small,#owners small {line-height:1.6}
+#owners {margin:22px 0;border-top:1px solid var(--border)}
+#owners details {max-height:340px;overflow:auto}
+#licensed {border-top:1px solid var(--border);padding-top:16px}
+#swings td button {color:var(--accent);padding:0}
+.parameters {display:flex;gap:12px;flex-wrap:wrap}
+.parameters label,dialog label {display:grid;gap:6px;font-size:13px;color:var(--soft)}
+.parameters input,.parameters select,dialog input,textarea {border:1px solid #32455c;border-radius:7px;color:#dceaff;background:#111d2a;max-width:none;padding:10px;font-size:15px;min-width:0}
+.parameters input {width:130px}
+#intraday h2 small {display:inline-block;padding-left:10px;font-weight:400;letter-spacing:.4px}
+dialog {width:min(92vw,460px);padding:24px;background:#0e1825;color:#e6ecf5;border:1px solid #32455c;border-radius:16px;max-height:90dvh}
+dialog::backdrop {background:#050b14bd;backdrop-filter:blur(4px)}
+dialog h2 {margin-top:6px}
+dialog form,dialog section {display:grid;gap:12px;clear:both}
+dialog textarea {resize:vertical;min-height:132px;font-family:inherit}
+#dismiss {float:right;font-size:24px;padding:0 8px}
+#msg {color:#eec881}
+#modal.wide {width:min(950px,94vw)}
+#modal td {max-width:340px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:1050px){nav button svg {display:none}}
+@media(max-width:760px){
+  .stamp {display:none}
+  #suggest {margin-left:auto}
+  #account,#suggest,#console {font-size:12px;padding:8px 6px}
+  .cards {grid-template-columns:1fr 1fr;gap:8px}
+  .metric {padding:12px}
+  .metric:last-child:nth-child(odd){grid-column:1/-1}
+  .parameters label {width:calc(50% - 6px)}
+  .parameters input {width:100%}
+  nav {gap:9px}
+  nav button {padding:11px 1px;font-size:13px}
+  header {gap:6px}
+  header .brand svg {width:21px}
+  header .brand {font-size:15px}
+  #find {padding:6px}
+  #find svg {display:none}
+}
+@media(max-width:415px){header .brand svg {display:none}nav button {font-size:12px}header:has(#console:not([hidden])) {gap:3px;flex-wrap:wrap;height:auto}}

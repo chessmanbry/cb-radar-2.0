@@ -79,3 +79,36 @@ test('逐日分開取兩側前 15，依成交股數加權，缺漏或不平衡�
   assert.equal(changes([a],[b])[0].delta,150)
   assert.equal(changes([a],[b])[0].positive,1)
 })
+
+import { breakout, swing, tick, weekly, share, levels } from '../src/quant.ts'
+import type { Week } from '../src/data.ts'
+
+test('集保排除公告當日，缺週不以舊資料代替',()=>{
+  const w:Week[] = [['2026-11-06',60,30,100],['2026-11-13',60,40,100],['2026-11-20',75,40,110]]
+  const pair = weekly(w,w[1][0])
+  assert.equal(pair.prior,w[0])
+  assert.equal(pair.next,w[2])
+  assert.equal(share(pair.next!,2),40/110)
+  assert.equal(weekly(w,'2026-12-10').prior,undefined)
+})
+
+test('事件後開盤進、固定期末收，缺資料不延後出場',()=>{
+  const dates=bars.map(b=>b[0])
+  const r=swing(bars,dates,'2026-11-27',2,.006)!
+  assert.equal(r.entry,11)
+  assert.equal(r.net,9/11-1-.006)
+  assert.equal(r.adverse,9/11-1-.006)
+  assert.equal(swing([bars[0],bars[2]],dates,dates[0],1,0),null)
+  assert.equal(swing(bars,dates,dates[1],2,0),null)
+})
+
+test('突破價遵循股價級距，盤中先後不可知時列出兩種情境',()=>{
+  assert.deepEqual([9,10,50,100,500,1000].map(tick),[.01,.05,.1,.5,1,5])
+  assert.deepEqual(levels(99.9,2,.5),{trigger:100,stop:99})
+  const daily:Bar[] = Array.from({length:21},(_,i)=>['2026-11-'+String(i+1).padStart(2,'0'),20,21,19,20,1000])
+  daily[20]=['2026-11-21',20,22,18,22,500]
+  const s=breakout(daily,daily.map(b=>b[0]),.5,.005)
+  assert.equal(s.results.length,1)
+  assert.equal(s.results[0].ambiguous,true)
+  assert.ok(s.results[0].low<s.results[0].high)
+})

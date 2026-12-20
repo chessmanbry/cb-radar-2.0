@@ -1,6 +1,8 @@
 import './style.css'
+import { renderSwing, renderRisk } from './studies'
+import { initAccount, track } from './account'
 import { createIcons, Radar, Search, X, Star, RefreshCw, ChartCandlestick, Landmark,
-  Layers, FlaskConical, Spline, Minus, ListFilter, Undo2, Trash2, Upload } from 'lucide'
+  Layers, FlaskConical, Spline, Minus, ListFilter, Undo2, Trash2, Upload, Activity, TrendingUp } from 'lucide'
 import { setupChart } from './chart'
 import { color, fmt, pct, type Snapshot, type Stock } from './data'
 import { prices } from './finmind'
@@ -24,7 +26,7 @@ try {
 } catch { /* A private browser may block storage. */ }
 
 createIcons({icons:{Radar, Search, X, Star, RefreshCw, ChartCandlestick, Landmark,
-  Layers, FlaskConical, Spline, Minus, ListFilter, Undo2, Trash2, Upload}})
+  Layers, FlaskConical, Spline, Minus, ListFilter, Undo2, Trash2, Upload, Activity, TrendingUp}})
 
 function quote(stock: Stock) {
   const last = stock.bars.at(-1)?.[4]
@@ -110,6 +112,8 @@ function renderQuote() {
   $('favorite').setAttribute('aria-label',favorites.has(code) ? '移除自選' : '加入自選')
   renderBonds(stock, snapshot.day)
   chart(code, stock.bars)
+  renderRisk(stock, snapshot)
+  if (tab === 'swing') renderSwing(snapshot,code,openStock)
 }
 
 function select(id: string) {
@@ -151,7 +155,15 @@ async function refresh() {
   }
 }
 
+function openStock(id:string) {
+  switchTab('chart')
+  select(id)
+  window.scrollTo({top:0})
+}
+
 function switchTab(id: string) {
+  if (id === 'swing') renderSwing(snapshot,code,openStock)
+  if (id !== tab) track(id)
   tab = id
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(button => {
     const selected = button.dataset.tab === id
@@ -162,6 +174,7 @@ function switchTab(id: string) {
 
 function ready(data: Snapshot) {
   snapshot = data
+  initAccount()
   selectBroker = brokerPanel(snapshot, select)
   $('stamp').textContent = 'CB 快照　' + data.day
   input.oninput = renderList

@@ -11,13 +11,18 @@ export interface Bond {
   volume?: number
   premium?: number
 }
+export type Week = [string, number, number, number]
 export interface Stock {
+  owners?: Week[]
+  eligibility?: [string, boolean | null]
+  risk?: number
   name: string
   market: string
   bars: Bar[]
   bonds: Bond[]
 }
 export interface Snapshot {
+  riskModel?: {asOf:string, from:string, n:number, training:number, brier:number, base:number, auc:number, rate:number}
   calendar: string[]
   events: Disclosure[]
   stocks: Record<string, Stock>

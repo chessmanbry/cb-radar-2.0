@@ -4,6 +4,7 @@ services:
     image: tpisoftwareopensource/digirunner-open-source@sha256:6e2f6991a8f55917d884c7f0511c1d18e88206c29a7393022be30575f2f5d555
     ports:
       - "127.0.0.1:31080:18080"
+    command: ["-Xms512m", "-Xmx2g", "-DdigiRunner.token.key-store.path=/opt/digirunner/keys", "-Dserver.port=18080", "org.springframework.boot.loader.launch.PropertiesLauncher"]
     environment:
       TZ: Asia/Taipei
     security_opt:

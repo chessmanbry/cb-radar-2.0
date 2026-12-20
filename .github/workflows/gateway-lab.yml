@@ -15,10 +15,13 @@ jobs:
         run: docker compose -f gateway/compose.yml up -d
       - name: Verify login endpoint and public upstream contract
         run: |
-          for attempt in $(seq 1 40); do
-            if curl --fail --silent --max-time 5 http://127.0.0.1:31080/dgrv4/login -o /tmp/dgr-login.html; then
-              test -s /tmp/dgr-login.html
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --location --max-time 5 http://127.0.0.1:31080/dgrv4/login -o /tmp/dgr-login.html && test -s /tmp/dgr-login.html; then
               break
+            fi
+            if ! docker compose -f gateway/compose.yml ps --status running --services | grep -qx digirunner; then
+              docker compose -f gateway/compose.yml ps -a
+              exit 1
             fi
             sleep 5
           done
@@ -34,6 +37,11 @@ jobs:
           assert data['calendar'] and data['day'] and 'events' in data
           print('Gateway startup and upstream snapshot verified:', data['day'], len(data['stocks']))
           PY
+      - name: Diagnose isolated container failure
+        if: failure()
+        run: |
+          docker compose -f gateway/compose.yml ps -a
+          docker compose -f gateway/compose.yml logs --tail 80
       - name: Stop isolated gateway
         if: always()
         run: docker compose -f gateway/compose.yml down

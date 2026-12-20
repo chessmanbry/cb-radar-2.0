@@ -4,7 +4,7 @@
 
 ## [開啟免費台股股票分析網站](https://chessmanbry.github.io/cb-radar-2.0/)
 
-免登入即可看盤。資料為手動更新的盤後快照，請先確認日期。
+免登入即可看盤。資料為盤後快照，GitHub Actions 排程每個交易日台灣時間 17:30、20:30 及次日 08:17 補抓並發布。請先確認日期。
 
 - **籌碼** 以[集保股權分散表](https://data.gov.tw/dataset/11452)比較公告前後最近兩期逾 400 張、逾千張的持股占比，搭配價量。週報不含券商身分，無法確認特定主力進場。歷史檔取自 [TDCC 封存](https://github.com/wirelessr/tdcc-opendata-archive)。分點明細限使用者取得授權後自行載入。
 - **波段** 分開追蹤 CB 決議、實際發行與庫藏股決議，估算次一交易日開盤進場後 1、5、10、20 日的報酬。公告不代表已執行。
@@ -13,7 +13,7 @@
 
 ### 部署與私人通知
 
-網站從 `codex/pages` 發布。自架時在 Firebase 啟用 Google、Email/Password、匿名登入與 Firestore，設定授權網域、套用 [存取規則](firestore.rules)，並在主控台建立 `console/owner` 文件，將 `email` 設為管理員已驗證信箱。將 Firebase Web 設定以單行 JSON 放進 `market/.env.local` 的 `VITE_FIREBASE_CONFIG`，同步修改 HTML 的 CSP、canonical、sitemap 與腳本的專案 ID。不要放入服務帳號或任何私鑰。訪客送出建議時使用匿名識別碼，每個識別碼每分鐘限一次，仍需留意濫用及免費配額。
+網站透過 GitHub Actions 部署 GitHub Pages，排程使用預設分支。公開行情歷史以 gzip 儲存於 `data/scheduled-history`，每次先還原再補抓最近 30 天；若資料下載或建置失敗，保留上一次成功發布的網站。自架時在 Firebase 啟用 Google、Email/Password、匿名登入與 Firestore，設定授權網域、套用 [存取規則](firestore.rules)，並在主控台建立 `console/owner` 文件，將 `email` 設為管理員已驗證信箱。將 Firebase Web 設定以單行 JSON 放進 `market/.env.local` 的 `VITE_FIREBASE_CONFIG`，同步修改 HTML 的 CSP、canonical、sitemap 與腳本的專案 ID。不要放入服務帳號或任何私鑰。訪客送出建議時使用匿名識別碼，每個識別碼每分鐘限一次，仍需留意濫用及免費配額。
 
 在私人 Apps Script 專案放入 [通知程式](feedback-mail/Code.gs) 和 [權限清單](feedback-mail/appsscript.json)。由管理員執行 `setup` 並授權後，確認 `digest` 觸發器及啟用信。每 15 分鐘至多轉寄 15 則新留言，無新留言時不寄。無須發布成網頁應用程式。若停用排程，後台仍可收件。
 

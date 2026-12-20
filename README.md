@@ -23,7 +23,7 @@
 
 在私人 Apps Script 專案放入 [通知程式](feedback-mail/Code.gs) 和 [權限清單](feedback-mail/appsscript.json)。由管理員執行 `setup` 並授權後，確認 `digest` 觸發器及啟用信。每 15 分鐘至多轉寄 15 則新留言，無新留言時不寄。無須發布成網頁應用程式。若停用排程，後台仍可收件。
 
-完成下方建置後執行 `python publish_pages.py` 建立靜態版本，確認內容後執行 `git push origin codex/pages`。既有部署需先同步該分支。社團可使用 [digiRunner 閘道實驗](gateway/README.md)，包含隔離容器、OpenAPI 合約與 GitHub Actions 啟動測試。資安措施見 [SECURITY.md](SECURITY.md)。
+正式網站由預設分支的 daily-cb-data 工作部署。修改前端程式會自動觸發工作，也可在 GitHub Actions 手動執行。社團可使用 [digiRunner 閘道實驗](gateway/README.md)，包含隔離容器、OpenAPI 合約與 GitHub Actions 啟動測試。資安措施見 [SECURITY.md](SECURITY.md)。
 
 ## 先試一筆公告
 

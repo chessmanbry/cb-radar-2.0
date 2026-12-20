@@ -4,12 +4,18 @@
 
 ## [開啟免費台股股票分析網站](https://chessmanbry.github.io/cb-radar-2.0/)
 
-免登入即可看盤。資料為盤後快照，GitHub Actions 排程每個交易日台灣時間 17:30、20:30 及次日 08:17 補抓並發布。請先確認日期。
+免登入即可看盤。當沖區另提供個人富果免費基本方案的即時成交串流及 1／5／15 分 K，使用者需自行申請專屬金鑰。資料為盤後快照，GitHub Actions 排程每個交易日台灣時間 17:30、20:30 及次日 08:17 補抓並發布。請先確認日期。
 
 - **籌碼** 以[集保股權分散表](https://data.gov.tw/dataset/11452)比較公告前後最近兩期逾 400 張、逾千張的持股占比，搭配價量。週報不含券商身分，無法確認特定主力進場。歷史檔取自 [TDCC 封存](https://github.com/wirelessr/tdcc-opendata-archive)。分點明細限使用者取得授權後自行載入。
 - **波段** 分開追蹤 CB 決議、實際發行與庫藏股決議，估算次一交易日開盤進場後 1、5、10、20 日的報酬。公告不代表已執行。
-- **當沖** 使用 trading-signals 的 ATR 和前高突破條件模擬進場與停損。日線無法確定盤中先後，提供情境範圍。邏輯迴歸估計下一交易日最低價比開盤低至少 2% 的風險，按時間切分驗證。僅供研究，無即時報價或下單功能。
+- **當沖** 使用 trading-signals 的 ATR 和前高突破條件模擬進場與停損。日線無法確定盤中先後，提供情境範圍。邏輯迴歸估計下一交易日最低價比開盤低至少 2% 的風險，按時間切分驗證。僅供研究，無下單功能。
 - **帳號與建議** 支援 Google、信箱註冊及驗證。管理員可查看最近 500 個已驗證帳號的工作階段與使用量及最新 100 則留言，統計不含訪客。重開頁面也計工作階段。
+
+### 盤中量化研究
+
+免費基本用戶可直接申請 [富果行情 API](https://developer.fugle.tw/pricing)，無須付費訂閱。日內與歷史各 60 次／分鐘，本系統只使用單一股票的成交 WebSocket 與每 30 秒一次分 K 更新。API 金鑰暫存於瀏覽器或 App 的記憶體，不經網站後台。離開當沖區、切換個股或背景分頁會中斷並清除金鑰。交易所公開轉播須另有授權。
+
+盤中模型使用 [mljs/random-forest](https://github.com/mljs/random-forest)（MIT），以最近歷史分鐘 K 在本機訓練隨機森林。目標為後續五根完整 1 分 K 最低價相對前一根收盤下探至少 0.3%。依交易日切分訓練與最後兩天測試，顯示 Brier 分數及固定比例基準。至少五天完整歷史及正負樣本才顯示預測。多方情境採最近十根完整分 K 高點突破及 ATR(14) 停損；行情過期或停盤時停用盤中訊號。模型投票比例未經機率校準，亦不涉及下單。
 
 ### 部署與私人通知
 
@@ -17,7 +23,7 @@
 
 在私人 Apps Script 專案放入 [通知程式](feedback-mail/Code.gs) 和 [權限清單](feedback-mail/appsscript.json)。由管理員執行 `setup` 並授權後，確認 `digest` 觸發器及啟用信。每 15 分鐘至多轉寄 15 則新留言，無新留言時不寄。無須發布成網頁應用程式。若停用排程，後台仍可收件。
 
-完成下方建置後執行 `python publish_pages.py` 建立靜態版本，確認內容後執行 `git push origin codex/pages`。既有部署需先同步該分支。若社團想試用 [digiRunner](https://github.com/TPIsoftwareOSPO/digiRunner-Open-Source)，可另架 API 閘道測試公開快照快取與限流，目前不依賴這項服務。
+完成下方建置後執行 `python publish_pages.py` 建立靜態版本，確認內容後執行 `git push origin codex/pages`。既有部署需先同步該分支。社團可使用 [digiRunner 閘道實驗](gateway/README.md)，包含隔離容器、OpenAPI 合約與 GitHub Actions 啟動測試。資安措施見 [SECURITY.md](SECURITY.md)。
 
 ## 先試一筆公告
 

@@ -18,6 +18,7 @@
     "firebase": "13.5.1",
     "klinecharts": "9.8.12",
     "lucide": "^0.577.0",
+    "ml-random-forest": "2.1.0",
     "papaparse": "^5.5.3",
     "trading-signals": "8.4.1"
   },

@@ -25,6 +25,7 @@ service cloud.firestore {
       allow create: if valid() && request.resource.data.views == 1 &&
         request.resource.data.logins == 1 && request.resource.data.lastLogin == request.time;
       allow update: if valid() &&
+        request.time >= resource.data.updated + duration.value(1,'s') &&
         request.resource.data.views == resource.data.views + 1 &&
         ((request.resource.data.area == 'login' &&
           request.resource.data.logins == resource.data.logins + 1 &&
@@ -49,6 +50,7 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly(['last','id']) &&
         request.resource.data.last == request.time &&
         request.resource.data.id is string && request.resource.data.id.size() == 20 &&
+        getAfter(/databases/$(database)/documents/feedback/$(request.resource.data.id)).data.created == request.time &&
         (resource == null || request.time > resource.data.last + duration.value(1,'m'));
     }
   }

@@ -4,6 +4,7 @@ import { initAccount, track } from './account'
 import { createIcons, Radar, Search, X, Star, RefreshCw, ChartCandlestick, Landmark,
   Layers, FlaskConical, Spline, Minus, ListFilter, Undo2, Trash2, Upload, Activity, TrendingUp } from 'lucide'
 import { setupChart } from './chart'
+import { createLivePanel } from './live'
 import { color, fmt, pct, type Snapshot, type Stock } from './data'
 import { prices } from './finmind'
 import { brokerPanel, renderBonds, renderResearch } from './panels'
@@ -11,6 +12,7 @@ import { brokerPanel, renderBonds, renderResearch } from './panels'
 const $ = (id: string) => document.getElementById(id)!
 const input = $('search') as HTMLInputElement
 const chart = setupChart()
+const live = createLivePanel()
 let selectBroker: ReturnType<typeof brokerPanel>
 const today = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Taipei'}).format(new Date())
 const embedded = window.parent !== window
@@ -119,6 +121,7 @@ function renderQuote() {
 function select(id: string) {
   revision++
   code = id
+  live(code, tab === 'intraday')
   $('picker').classList.remove('open')
   $('notice').textContent = ''
   $('refresh').removeAttribute('disabled')
@@ -165,6 +168,7 @@ function switchTab(id: string) {
   if (id === 'swing') renderSwing(snapshot,code,openStock)
   if (id !== tab) track(id)
   tab = id
+  live(code, tab === 'intraday')
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(button => {
     const selected = button.dataset.tab === id
     button.classList.toggle('selected',selected)

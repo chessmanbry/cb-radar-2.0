@@ -122,9 +122,15 @@ function suggest() {
   },true)
 }
 
+let lastTrack = 0
+let trackingUid = ''
 export function track(area:string) {
   const user = auth?.currentUser
   if (!db || !user?.emailVerified) return
+  const now = Date.now()
+  if (trackingUid === user.uid && now - lastTrack < 1200) return
+  trackingUid = user.uid
+  lastTrack = now
   const login = area === 'login'
   void setDoc(doc(db,'usage',user.uid),{
     email:user.email,updated:serverTimestamp(),views:increment(1),area,

@@ -27,6 +27,10 @@ def build():
     assert payload.keys() <= {"stocks", "day", "events", "calendar", "research", "riskModel"}
     assert all(s.keys() <= {"market", "name", "bars", "bonds", "eligibility", "risk", "owners"}
                for s in payload["stocks"].values())
+    quotes = json.loads((SITE / "quotes.json").read_text())
+    assert set(quotes) <= {"markets", "brokers"} and quotes["markets"]
+    for market in quotes["markets"].values():
+        assert set(market) == {"day", "bars"} and len(market["bars"]) >= 600
     files = {}
     assets = {}
     for path in SITE.rglob("*"):
@@ -37,7 +41,7 @@ def build():
         content = path.read_bytes()
         if any(value in content for value in (b"PRIVATE KEY---", b"@gmail.com", b"ghp_", b"client_secret")):
             raise ValueError(f"Check {path.name} for non-public fields")
-        if path.parent == SITE and path.name in {"index.html", "sitemap.xml", "snapshot.json", "radar.svg"}:
+        if path.parent == SITE and path.name in {"index.html", "sitemap.xml", "snapshot.json", "radar.svg", "quotes.json"}:
             files[path.name] = blob(content)
         elif path.parent == SITE / "assets" and path.suffix in {".js", ".css"}:
             assets[path.name] = blob(content)

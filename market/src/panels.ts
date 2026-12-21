@@ -27,7 +27,7 @@ export function renderBonds(stock: Stock, day: string) {
 }
 
 export function renderResearch(research: Snapshot['research']) {
-  const root = $('research')
+  const root = $('models')
   root.replaceChildren()
   text(root, 'h2', '可轉債資訊有助於分析股價嗎？')
   text(root, 'p', '全市場共同樣本 · A 使用股票近 1、5 期報酬，B 另加同公司 CB 均價和總量。預測下一份日報的收盤報酬，平均絕對誤差越低越好。')
@@ -236,6 +236,12 @@ export function brokerPanel(snapshot: Snapshot, selectStock: (code: string) => v
   }
   return (symbol: string, day: string, refresh = false) => {
     code = symbol
+    const otc = snapshot.stocks[code].market === '上櫃'
+    const link = $('official-link') as HTMLAnchorElement
+    link.href = otc ? 'https://www.tpex.org.tw/zh-tw/mainboard/trading/info/brokerBS.html' :
+      'https://bsr.twse.com.tw/bshtm/bsWelcome.aspx'
+    link.textContent = (otc ? '櫃買中心' : '證交所')+'查詢 ↗'
+    $('official-note').textContent = '至官方頁面輸入 '+code+' 查詢當日明細，依網站要求完成驗證。持股與價量無法識別買賣分點。'
     if (!refresh) {
       date.value = day
       windowSize.value = '0'
@@ -245,7 +251,7 @@ export function brokerPanel(snapshot: Snapshot, selectStock: (code: string) => v
     timeline.replaceChildren()
     for (const e of events.filter(e => e.code === code)) {
       const button = document.createElement('button')
-      button.textContent = e.caption + '　查看分點 →'
+      button.textContent = e.caption + '　查看籌碼 →'
       button.onclick = () => {
         filter.value = 'stock'
         options()

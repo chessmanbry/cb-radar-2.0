@@ -1,6 +1,8 @@
 name: daily-cb-data
 on:
   schedule:
+    - cron: "47 6 * * 1-5"    # 台灣 14:47 先更新現股
+    - cron: "37 7 * * 1-5"    # 台灣 15:37 現股備援
     - cron: "30 9 * * 1-5"    # 台灣 17:30
     - cron: "30 12 * * 1-5"   # 台灣 20:30 備援
     - cron: "17 0 * * 2-6"    # 台灣 08:17 補抓
@@ -9,6 +11,8 @@ on:
     paths:
       - ".github/workflows/daily.yml"
       - "market/src/**"
+      - "public_quotes.py"
+      - "quantflow/*.py"
       - "market/index.html"
       - "market/package*.json"
   workflow_dispatch:
@@ -38,8 +42,12 @@ jobs:
           cache: npm
           cache-dependency-path: market/package-lock.json
       - run: pip install -r requirements-research.txt
+      - run: python -m unittest test_public_quotes
       - run: python scheduled_cache.py restore
+      - name: Refresh public closing bars and TPEx firm rankings
+        run: python public_quotes.py
       - name: Collect CB and stock market reports
+        if: github.event_name != 'push' && github.event.schedule != '47 6 * * 1-5' && github.event.schedule != '37 7 * * 1-5'
         run: |
           python backfill.py --auto
           END=$(python -c 'from datetime import timedelta; from config import tw_now, DATA_READY_HOUR; now=tw_now(); print(now.date() if now.hour >= DATA_READY_HOUR else now.date()-timedelta(days=1))')
@@ -54,7 +62,7 @@ jobs:
           python scheduled_cache.py pack
           git config user.name "cb-bot"
           git config user.email "cb-bot@users.noreply.github.com"
-          git add data/scheduled-history data/archive data/disclosures data/daily_*.csv data/fetch_log.csv data/quality_report.csv
+          git add market/public/quotes.json data/scheduled-history data/archive data/disclosures data/daily_*.csv data/fetch_log.csv data/quality_report.csv
           if ! git diff --cached --quiet; then
             git commit -m "data: $(TZ=Asia/Taipei date +%F) daily update"
             git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD

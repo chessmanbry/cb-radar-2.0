@@ -2,8 +2,11 @@ import './style.css'
 import { renderSwing, renderRisk } from './studies'
 import { initAccount, track } from './account'
 import { createIcons, Radar, Search, X, Star, RefreshCw, ChartCandlestick, Landmark,
-  Layers, FlaskConical, Spline, Minus, ListFilter, Undo2, Trash2, Upload, Activity, TrendingUp } from 'lucide'
+  Layers, FlaskConical, Maximize2, Upload, Activity, TrendingUp } from 'lucide'
+import { initStrategy } from './strategy'
 import { setupChart } from './chart'
+import { publicCloses } from './closing'
+import { isLive, type Tape } from './tape'
 import { createLivePanel } from './live'
 import { color, fmt, pct, type Snapshot, type Stock } from './data'
 import { prices } from './finmind'
@@ -12,9 +15,9 @@ import { brokerPanel, renderBonds, renderResearch } from './panels'
 const $ = (id: string) => document.getElementById(id)!
 const input = $('search') as HTMLInputElement
 const chart = setupChart()
-const live = createLivePanel()
+let strategy: ReturnType<typeof initStrategy>
 let selectBroker: ReturnType<typeof brokerPanel>
-const today = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Taipei'}).format(new Date())
+const today = () => new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Taipei'}).format(new Date())
 const embedded = window.parent !== window
 let filter = 'cb'
 let code = ''
@@ -28,8 +31,88 @@ try {
 } catch { /* A private browser may block storage. */ }
 
 createIcons({icons:{Radar, Search, X, Star, RefreshCw, ChartCandlestick, Landmark,
-  Layers, FlaskConical, Spline, Minus, ListFilter, Undo2, Trash2, Upload, Activity, TrendingUp}})
+  Layers, FlaskConical, Maximize2, Upload, Activity, TrendingUp}})
 
+let tapes = new Map<string,Tape>()
+const clock = new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+const closing = publicCloses(()=>{
+  renderList()
+  updateHeader()
+  closing.show(code)
+  chart.load(code,closing.series(code,snapshot.stocks[code]),tapes.get(code)?.dayBar)
+},select)
+function tapeBar(t:Tape) {
+  const strip=document.createElement('div')
+  strip.className='pressure'
+  const values=[t.bid??0,t.unclassified??0,t.ask??0]
+  const total=values.reduce((a,b)=>a+b,0)
+  for (const size of values) {
+    const segment=document.createElement('span')
+    segment.style.width=(total?100*size/total:0)+'%'
+    strip.append(segment)
+  }
+  strip.title='內盤 '+fmt(t.bid,0)+' / 未分類 '+fmt(t.unclassified,0)+' / 外盤 '+fmt(t.ask,0)+' 張'
+  strip.setAttribute('aria-label',strip.title)
+  return strip
+}
+function updateHeader() {
+  const stock=snapshot.stocks[code]
+  const bars=closing.series(code,stock)
+  const t=tapes.get(code)
+  const {last,change}=quote({...stock,bars})
+  const delta=t?t.change:change
+  $('last').textContent=fmt(t?.price??last)
+  $('last').className=$('change').className=color(delta)
+  $('change').textContent=pct(delta)
+  $('source').textContent=t ? (isLive(t)?'即時 ':'最近成交 ')+clock.format(t.timestamp) :
+    ((bars===stock.bars && refreshed.has(code))?'個人更新':'盤後')+' · '+(bars.at(-1)?.[0]??'未載入').replaceAll('-', '‑')
+  const box=$('flow-quote')
+  box.hidden=!t
+  if (t) {
+    $('inside').textContent='內盤 '+fmt(t.bid,0)
+    $('outside').textContent='外盤 '+fmt(t.ask,0)
+    $('neutral').textContent='未分類 '+fmt(t.unclassified,0)+' · 張'
+    box.querySelector('.pressure')!.replaceWith(tapeBar(t))
+  }
+}
+function setRow(row:HTMLElement,id:string) {
+  const t=tapes.get(id)
+  const stock=snapshot.stocks[id]
+  const bars=closing.series(id,stock)
+  const {last,change}=quote({...stock,bars})
+  const value=row.lastElementChild!
+  const delta=t?t.change:change
+  const label=document.createElement('small')
+  label.textContent=pct(delta)
+  label.className=color(delta)
+  value.replaceChildren(fmt(t?.price??last),label)
+  const live=t && isLive(t)
+  row.classList.toggle('streaming',!!live)
+  row.querySelector('span small')!.textContent=id+(favorites.has(id)?' ★':'')+(t?(live?' ●':' 舊'):'')
+  if (t) {
+    const middle=document.createElement('div')
+    middle.className='tape-mini'
+    middle.append(tapeBar(t))
+    const time=document.createElement('small')
+    time.textContent=clock.format(t.timestamp)
+    middle.append(time)
+    row.children[1].replaceWith(middle)
+  } else if (row.children[1].classList.contains('tape-mini')) {
+    row.children[1].replaceWith(sparkline({...stock,bars},color(change)))
+  }
+}
+let painted = new Set<string>()
+const live = createLivePanel(favorites,quotes=>{
+  tapes=quotes
+  if (!code || !snapshot) return
+  updateHeader()
+  chart.tick(code,tapes.get(code)?.dayBar)
+  for (const id of new Set([...painted,...quotes.keys()])) {
+    const row=$('list').querySelector<HTMLElement>('[data-code="'+id+'"]')
+    if (row) setRow(row,id)
+  }
+  painted=new Set(quotes.keys())
+})
 function quote(stock: Stock) {
   const last = stock.bars.at(-1)?.[4]
   const prev = stock.bars.at(-2)?.[4]
@@ -71,7 +154,8 @@ function renderList() {
   let offset = 0
   function next() {
     for (const [id, stock] of entries.slice(offset, offset + 50)) {
-      const {last, change} = quote(stock)
+      const bars=closing.series(id,stock)
+      const {change}=quote({...stock,bars})
       const row = document.createElement('button')
       row.className = 'stock' + (id === code ? ' active' : '')
       row.dataset.code = id
@@ -81,12 +165,8 @@ function renderList() {
       symbol.textContent = id + (favorites.has(id) ? '  ★' : '')
       title.append(symbol)
       const value = document.createElement('span')
-      value.textContent = fmt(last)
-      const delta = document.createElement('small')
-      delta.textContent = pct(change)
-      delta.className = color(change)
-      value.append(delta)
-      row.append(title, sparkline(stock, color(change)), value)
+      row.append(title, sparkline({...stock,bars},color(change)), value)
+      setRow(row,id)
       row.onclick = () => select(id)
       list.append(row)
     }
@@ -103,18 +183,17 @@ function renderList() {
 
 function renderQuote() {
   const stock = snapshot.stocks[code]
-  const {last, change} = quote(stock)
   $('name').textContent = stock.name
   $('symbol').textContent = code + '　' + stock.market
-  $('last').textContent = fmt(last)
-  $('last').className = $('change').className = color(change)
-  $('change').textContent = pct(change)
-  $('source').textContent = (refreshed.has(code) ? 'FinMind' : '盤後') + ' · ' + (stock.bars.at(-1)?.[0] ?? '未載入').replaceAll('-', '‑')
+  updateHeader()
+  closing.show(code)
+  $('study-day').textContent=stock.bars.at(-1)?.[0]??'尚無資料'
   $('favorite').classList.toggle('starred',favorites.has(code))
   $('favorite').setAttribute('aria-label',favorites.has(code) ? '移除自選' : '加入自選')
   renderBonds(stock, snapshot.day)
-  chart(code, stock.bars)
+  chart.load(code,closing.series(code,stock),tapes.get(code)?.dayBar)
   renderRisk(stock, snapshot)
+  if (tab === 'research') strategy(code)
   if (tab === 'swing') renderSwing(snapshot,code,openStock)
 }
 
@@ -130,7 +209,7 @@ function select(id: string) {
   renderQuote()
   $('list').querySelector('.active')?.classList.remove('active')
   $('list').querySelector('[data-code="' + code + '"]')?.classList.add('active')
-  if (tab === 'research') switchTab('chart')
+
   if (!stock.bars.length) refresh()
 }
 
@@ -140,7 +219,7 @@ async function refresh() {
   $('notice').textContent = '正在向 FinMind 查詢日 K…'
   $('refresh').setAttribute('disabled','')
   try {
-    const bars = await prices(code, today)
+    const bars = await prices(code, today())
     if (revision !== request) return
     if (!bars.length || bars.at(-1)![0] < (stock.bars.at(-1)?.[0] ?? '')) {
       throw new Error('未取得較新的有效行情，保留本機資料。')
@@ -165,6 +244,7 @@ function openStock(id:string) {
 }
 
 function switchTab(id: string) {
+  if (id === 'research') strategy(code)
   if (id === 'swing') renderSwing(snapshot,code,openStock)
   if (id !== tab) track(id)
   tab = id
@@ -190,6 +270,7 @@ function ready(data: Snapshot) {
     $('favorite').classList.toggle('starred',favorites.has(code))
     $('favorite').setAttribute('aria-label', favorites.has(code) ? '移除自選' : '加入自選')
     renderList()
+    live(code,tab==='intraday')
   }
   $('refresh').onclick = refresh
   $('find').onclick = () => { $('picker').classList.add('open'); input.focus() }
@@ -207,9 +288,14 @@ function ready(data: Snapshot) {
     button.onclick = () => switchTab(button.dataset.tab!)
   })
   renderList()
+  strategy = initStrategy(snapshot)
   renderResearch(snapshot.research)
   const id = new URLSearchParams(location.search).get('stock') ?? '6184'
   select(Object.hasOwn(snapshot.stocks,id) ? id : Object.keys(snapshot.stocks)[0])
+  const update=()=>void closing.update(snapshot.stocks)
+  update()
+  setInterval(update,300000)
+  document.addEventListener('visibilitychange',update)
 }
 
 if (embedded) {
@@ -219,7 +305,7 @@ if (embedded) {
   send('setFrameHeight',{height:820})
 }
 
-fetch('./snapshot.json').then(response => {
+fetch('./snapshot.json',{cache:'no-cache'}).then(response => {
   if (!response.ok) throw new Error()
   return response.json()
 }).then(ready).catch(() => {

@@ -1,7 +1,8 @@
-import { ActionType, init, TooltipShowRule, LineType, type Overlay, type OverlayCreate } from 'klinecharts'
+import { ActionType, init, TooltipShowRule, LineType } from 'klinecharts'
 import { aggregate, fmt, color, type Bar, type Period } from './data'
 
-type Drawing = Pick<Overlay, 'id' | 'name' | 'points'>
+import { drawingTools } from './drawings'
+
 const upColor = '#fc6975'
 const downColor = '#1dc9a2'
 const noChangeColor = '#94a2b4'
@@ -9,15 +10,6 @@ const palette = { upColor, downColor, noChangeColor }
 const axis = { tickText: {color: '#91a2b9', size: 11}, axisLine: {color: '#263449'}, tickLine: {show: false} }
 const grid = { color: '#1e2a39', style: LineType.Solid }
 const $ = (id: string) => document.getElementById(id)!
-
-function loadDrawings(key: string): Drawing[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(saved) ? saved : []
-  } catch {
-    return []
-  }
-}
 
 export function setupChart() {
   const view = init($('canvas'), {timezone: 'Asia/Taipei', styles: 'dark'})!
@@ -61,50 +53,15 @@ export function setupChart() {
   let code = ''
   let bars: Bar[] = []
   let shown: Bar[] = []
-  let drawings: Drawing[] = []
-  let pending: string | null = null
-  let restoring = false
-  const storageKey = () => 'cb-radar:lines:' + code + ':' + period
-  function save() {
-    try {
-      localStorage.setItem(storageKey(), JSON.stringify(drawings))
-    } catch {
-      $('hint').textContent = '裝置儲存空間不足，這次的畫線只保留在畫面上。'
-    }
+  let preview: Bar|undefined
+  let cursor = -1
+  const current = () => preview ? [...bars.filter(b=>b[0]<preview![0]),preview] : bars
+  function describe() {
+    const latest = preview?.[0]??bars.at(-1)?.[0]
+    $('range').textContent = shown.length ? shown[0][0] + ' — ' + latest + ' · ' + shown.length + ' 根' : ''
+    $('units').textContent = preview?'盤中暫估 · 整股量按每張千股換算':'原始股價 · 單位為元、股'
   }
-  function idle() {
-    pending = null
-    $('hint').textContent = ''
-    document.querySelectorAll('#draw .selected').forEach(b => b.classList.remove('selected'))
-  }
-  function cancel() {
-    if (pending) view.removeOverlay(pending)
-    idle()
-  }
-  function remember(overlay: Overlay) {
-    const points = overlay.points.map(({timestamp, value, dataIndex}) =>
-      timestamp ? {timestamp, value} : {dataIndex, value})
-    const line = {id: overlay.id, name: overlay.name, points}
-    const index = drawings.findIndex(d => d.id === line.id)
-    if (index >= 0) drawings[index] = line
-    else drawings.push(line)
-    idle()
-    save()
-  }
-  function create(config: OverlayCreate) {
-    return view.createOverlay({
-      ...config,
-      onDrawEnd: ({overlay}) => { remember(overlay); return false },
-      onPressedMoveEnd: ({overlay}) => { remember(overlay); return false },
-      onRemoved: ({overlay}) => {
-        if (!restoring) {
-          drawings = drawings.filter(d => d.id !== overlay.id)
-          save()
-        }
-        return false
-      },
-    }, 'candle_pane') as string | null
-  }
+  const drawing = drawingTools(view,$('draw'),true)
   function showBar(bar?: Bar) {
     if (!bar) {
       $('ohlc').textContent = '尚無可核對的日 K，請點右上角更新。'
@@ -117,23 +74,21 @@ export function setupChart() {
         fmt(value, i === 4 ? 0 : 2) + '</em></span>'
     }).join('')
   }
-  view.subscribeAction(ActionType.OnCrosshairChange, data => showBar(shown[data.dataIndex] ?? shown.at(-1)))
+  view.subscribeAction(ActionType.OnCrosshairChange, data => {cursor=data.dataIndex;showBar(shown[cursor] ?? shown.at(-1))})
   function draw() {
     redraw = !$('canvas').clientWidth
-    if (redraw) return
-    cancel()
-    restoring = true
-    view.removeOverlay()
-    restoring = false
-    shown = aggregate(bars, period)
+    shown = aggregate(current(),period)
+    if (redraw) {
+      view.applyNewData([])
+      return
+    }
     showBar(shown.at(-1))
-    $('range').textContent = shown.length ? shown[0][0] + ' — ' + bars.at(-1)![0] + ' · ' + shown.length + ' 根' : ''
+    describe()
     view.setOffsetRightDistance(24)
     view.setBarSpace(Math.max(4, Math.min(22, ($('canvas').clientWidth - 94) / Math.min(80, shown.length || 1))))
     view.applyNewData(shown.map(([date, open, high, low, close, volume]) =>
       ({timestamp: Date.parse(date + 'T00:00:00+08:00'), open, high, low, close, volume})), false)
-    drawings = loadDrawings(storageKey())
-    if (shown.length) drawings.forEach(create)
+    drawing.show(shown.length ? 'cb-radar:lines:' + code + ':' + period : '')
     view.scrollToRealTime()
   }
   document.querySelectorAll<HTMLButtonElement>('[data-period]').forEach(button => {
@@ -144,31 +99,30 @@ export function setupChart() {
       draw()
     }
   })
-  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach(button => {
-    button.onclick = () => {
-      const wasActive = button.classList.contains('selected')
-      cancel()
-      if (wasActive || !shown.length) return
-      button.classList.add('selected')
-      const name = button.dataset.tool!
-      $('hint').textContent = (name === 'horizontalStraightLine' ? '點一下價格位置' : '依序點選起點與終點') + '，再按工具可取消。'
-      pending = create({name})
-    }
-  })
-  $('undo').onclick = () => {
-    if (pending) return cancel()
-    const line = drawings.at(-1)
-    if (line) view.removeOverlay(line.id)
+  function expand(on:boolean) {
+    document.body.classList.toggle('chart-expanded',on)
+    $('expand').setAttribute('aria-pressed',String(on))
+    $('expand').lastChild!.textContent=on?'縮小':'大圖'
   }
-  $('clear').onclick = () => {
-    cancel()
-    if (drawings.length && window.confirm('清除這檔股票在此週期的所有畫線？')) view.removeOverlay()
-  }
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') cancel() })
-  return (symbol: string, daily: Bar[]) => {
-    cancel()
-    code = symbol
-    bars = daily
-    draw()
+  $('expand').onclick = () => expand(!document.body.classList.contains('chart-expanded'))
+  document.addEventListener('keydown',e=>{if(e.key==='Escape') expand(false)})
+  return {
+    load(symbol:string,daily:Bar[],live?:Bar) {
+      drawing.cancel()
+      code=symbol
+      bars=daily
+      preview=live
+      draw()
+    },
+    tick(symbol:string,live?:Bar) {
+      if (symbol!==code || preview===live) return
+      preview=live
+      if (!live || !shown.length || !$('canvas').clientWidth) return draw()
+      shown=aggregate(current(),period)
+      const [date,open,high,low,close,volume]=shown.at(-1)!
+      view.updateData({timestamp:Date.parse(date+'T00:00:00+08:00'),open,high,low,close,volume})
+      showBar(shown[cursor]??shown.at(-1))
+      describe()
+    },
   }
 }

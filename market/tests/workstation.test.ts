@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {backtest,type Study} from '../src/workflow.ts'
 import {measure,readMarks} from '../src/marks.ts'
-import {isLive,parseQuote,subscriptions,watchList} from '../src/tape.ts'
+import {isLive,parseQuote,quoteDay,subscriptions,watchList} from '../src/tape.ts'
 
 const now=Date.parse('2026-12-21T10:15:00+08:00')
 const raw={symbol:'6184',date:'2026-12-21',referencePrice:100,
@@ -24,6 +24,15 @@ test('aggregates preserve unclassified trades, use actual trades and age out',()
   assert.equal(parseQuote(raw,now+86400000),null)
   assert.equal(parseQuote({...raw,total:{...raw.total,tradeVolume:5}},now)?.bid,null)
   assert.equal(parseQuote({...raw,total:undefined},now)?.ask,null)
+})
+test('after hours snapshots can show flow without updating the daily bar or triggering live signals',()=>{
+  const evening=Date.parse('2026-12-21T18:00:00+08:00')
+  assert.ok(quoteDay(evening))
+  assert.ok(!quoteDay(Date.parse('2026-12-20T18:00:00+08:00')))
+  const q=parseQuote({...raw,openPrice:102,highPrice:106,lowPrice:101},evening)!
+  assert.equal(q.ask,600)
+  assert.equal(q.dayBar,undefined)
+  assert.ok(!isLive(q,evening))
 })
 test('one channel per symbol, wait for unsubscribe before swapping slots',()=>{
   const fav=['1101','1216','2330','3105','1815']

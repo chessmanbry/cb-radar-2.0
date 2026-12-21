@@ -6,7 +6,7 @@ import { createIcons, Radar, Search, X, Star, RefreshCw, ChartCandlestick, Landm
 import { initStrategy } from './strategy'
 import { setupChart } from './chart'
 import { publicCloses } from './closing'
-import { isLive, type Tape } from './tape'
+import { isLive, sessionOpen, type Tape } from './tape'
 import { createLivePanel } from './live'
 import { color, fmt, pct, type Snapshot, type Stock } from './data'
 import { prices } from './finmind'
@@ -64,7 +64,7 @@ function updateHeader() {
   $('last').textContent=fmt(t?.price??last)
   $('last').className=$('change').className=color(delta)
   $('change').textContent=pct(delta)
-  $('source').textContent=t ? (isLive(t)?'即時 ':'最近成交 ')+clock.format(t.timestamp) :
+  $('source').textContent=t ? (isLive(t)?'即時 ':sessionOpen(Date.now())?'最近成交 ':'盤後 ')+clock.format(t.timestamp) :
     ((bars===stock.bars && refreshed.has(code))?'個人更新':'盤後')+' · '+(bars.at(-1)?.[0]??'未載入').replaceAll('-', '‑')
   const box=$('flow-quote')
   box.hidden=!t
@@ -88,7 +88,7 @@ function setRow(row:HTMLElement,id:string) {
   value.replaceChildren(fmt(t?.price??last),label)
   const live=t && isLive(t)
   row.classList.toggle('streaming',!!live)
-  row.querySelector('span small')!.textContent=id+(favorites.has(id)?' ★':'')+(t?(live?' ●':' 舊'):'')
+  row.querySelector('span small')!.textContent=id+(favorites.has(id)?' ★':'')+(t?(live?' ●':sessionOpen(Date.now())?' 舊':' 收'):'')
   if (t) {
     const middle=document.createElement('div')
     middle.className='tape-mini'

@@ -15,7 +15,7 @@
 
 ### 盤中量化研究
 
-開啟「當沖 → 連接個人行情」並使用本人的行情金鑰。盤中由裝置直接向 [行情 API](https://developer.fugle.tw/docs/data/intro/) 以一條 WebSocket 訂閱[聚合行情](https://developer.fugle.tw/docs/data/websocket-api/market-data-channels/aggregates/)。按[基本用戶額度](https://developer.fugle.tw/pricing)最多同時五檔，優先目前個股，再按加入順序取其他自選。切換個股自動替換訂閱。選股清單的色條和時間只出現在收到個人報價的股票，其他股票顯示盤後價格。當沖區每 30 秒更新目前個股的分鐘 K，可切換 1、5、15 分。金鑰只暫存於前景工作階段，按中斷、切到背景或關頁會清除。
+開啟「當沖 → 連接個人行情」並使用本人的行情金鑰。盤中由裝置直接向 [行情 API](https://developer.fugle.tw/docs/data/intro/) 以一條 WebSocket 訂閱[聚合行情](https://developer.fugle.tw/docs/data/websocket-api/market-data-channels/aggregates/)。按[基本用戶額度](https://developer.fugle.tw/pricing)最多同時五檔，優先目前個股，再按加入順序取其他自選。切換個股自動替換訂閱。收盤後重新連線可讀當日最後的聚合行情，盤後快照不觸發即時訊號，也不會取代官方日 K。選股清單的色條和時間只出現在收到個人報價的股票，其他股票顯示盤後價格。當沖區每 30 秒更新目前個股的分鐘 K，可切換 1、5、15 分。金鑰只暫存於前景工作階段，按中斷、切到背景或關頁會清除。
 
 內盤為累計委買價成交量，外盤為累計委賣價成交量，差額獨立列為未分類。試撮不計。盤中暫估 K 棒以整股量按每張千股換算，盤後日報涵蓋範圍不同。報價以提供者最近實際成交時間標示，超過兩分鐘停止標為即時。當日尚未有有效行情時不推算內外盤。
 

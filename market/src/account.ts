@@ -176,7 +176,14 @@ export function initAccount() {
   $('account').hidden=false
   $('account').onclick=()=>profile()
   $('console').onclick=dashboard
+  let previousUser:string|undefined
   onAuthStateChanged(auth,async user=>{
+    if (previousUser && previousUser!==user?.uid) {
+      $('live-stop').click()
+      ;($('token') as HTMLInputElement).value=''
+      $('broker-result').replaceChildren()
+    }
+    previousUser=user?.uid
     $('console').hidden=true
     if (modal.classList.contains('wide')) modal.close()
     $('account').textContent=user&&!user.isAnonymous?'帳號':'登入／註冊'

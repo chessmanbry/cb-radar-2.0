@@ -5,9 +5,12 @@ export type Tape = {
   dayBar?:Bar; symbol:string; price:number; timestamp:number; change:number|null
   bid:number|null; ask:number|null; unclassified:number|null
 }
-export function sessionOpen(now:number) {
+export function quoteDay(now:number) {
   const day = new Date(now + 8*3600000).getUTCDay()
-  return day>0 && day<6 && sessionMinute(now)>=540 && sessionMinute(now)<810
+  return day>0 && day<6 && sessionMinute(now)>=540
+}
+export function sessionOpen(now:number) {
+  return quoteDay(now) && sessionMinute(now)<810
 }
 export function isLive(t:Tape,now=Date.now()) {
   return sessionOpen(now) && t.timestamp<=now && now-t.timestamp<=120000 && taipeiDay(t.timestamp)===taipeiDay(now)
@@ -37,7 +40,7 @@ export function parseQuote(raw:unknown,now=Date.now()):Tape|null {
   let bid=size(q.total?.tradeVolumeAtBid),ask=size(q.total?.tradeVolumeAtAsk)
   if (total===null || bid===null || ask===null || bid+ask>total) bid=ask=null
   const {openPrice:o,highPrice:h,lowPrice:l}=q
-  const dayBar:Bar|undefined = positive(o) && positive(h) && positive(l) && l<=Math.min(o,price) &&
+  const dayBar:Bar|undefined = sessionOpen(now) && positive(o) && positive(h) && positive(l) && l<=Math.min(o,price) &&
     h>=Math.max(o,price) && total && Number.isSafeInteger(total*1000)
     ? [q.date,o,h,l,price,total*1000] : undefined
   return {symbol:q.symbol,dayBar,price,timestamp,change:positive(ref)?price/ref-1:null,bid,ask,

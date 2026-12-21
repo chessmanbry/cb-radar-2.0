@@ -1,4 +1,4 @@
-import { isLive, parseQuote, sessionOpen, subscriptions, watchList, type Tape } from './tape'
+import { isLive, parseQuote, quoteDay, sessionOpen, subscriptions, watchList, type Tape } from './tape'
 import { init, type Chart } from 'klinecharts'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { drawingTools } from './drawings'
@@ -152,7 +152,8 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     const wanted=watchList(symbol,favorites)
     for (const id of quotes.keys()) if (!wanted.includes(id)) quotes.delete(id)
     onPrices(quotes)
-    status('追蹤 '+wanted.join('、')+' · 以成交時間為準，分 K 每 30 秒更新。')
+    status((sessionOpen(Date.now())?'追蹤 ':'盤後快照 ')+wanted.join('、')+
+      (sessionOpen(Date.now())?' · 以成交時間為準，分 K 每 30 秒更新。':' · 僅顯示當日可用的最後成交。'))
   }
   function repaint() {
     paintTimer=undefined
@@ -160,6 +161,8 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     if (active) render()
   }
   function startSocket() {
+    const sessionDay=taipeiDay(Date.now())
+    const openedDuringTrading=sessionOpen(Date.now())
     const ws=new WebSocket(socketEndpoint)
     socket=ws
     ws.onopen=()=>{
@@ -195,7 +198,7 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
       status('連線已中斷。已清除個人行情，請重新連線。')
     }
     heartbeat=setInterval(()=>{
-      if (!sessionOpen(Date.now())) {
+      if (taipeiDay(Date.now())!==sessionDay || (openedDuringTrading && !sessionOpen(Date.now()))) {
         reset()
         status('一般交易時段已結束，已中斷連線。')
       } else {
@@ -216,14 +219,18 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
         timer=setTimeout(()=>void loadStock(),30000)
         return
       }
+      if (!next.length && socket) {
+        status('此股尚無分 K，僅顯示可用報價。')
+        return
+      }
       if (!next.length) throw new Error('無有效分鐘 K')
       bars = next.filter(b => taipeiDay(b.timestamp) === taipeiDay(next.at(-1)!.timestamp))
       draw()
       render()
       if (!sessionOpen(Date.now())) {
-        connected = false
-        status('目前非一般交易時段。顯示最近一個交易日分鐘 K。')
-        $('live-start').removeAttribute('disabled')
+        if (channels) follow()
+        else status('目前非一般交易時段。顯示最近一個交易日分鐘 K。')
+        if (!socket) $('live-start').removeAttribute('disabled')
       } else if (key && !connected) {
         status('已載入分鐘 K，等待即時成交串流。')
       }
@@ -262,7 +269,7 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     $('live-stop').hidden=false
     $('live-start').setAttribute('disabled','')
     status('載入分鐘 K 與最近歷史資料…')
-    if (sessionOpen(Date.now())) {
+    if (quoteDay(Date.now())) {
       try {startSocket()} catch {reset();status('無法開啟行情連線。');return}
     }
     void loadStock()

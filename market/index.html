@@ -28,7 +28,7 @@
         <button data-filter="all">全部</button>
         <button data-filter="star">自選</button>
       </div>
-      <div class="list-head"><span id="count"></span><span>價格 / 漲跌幅</span></div>
+      <div class="list-head"><span id="count"></span><span id="price-heading">收盤價 / 漲跌幅</span></div>
       <div id="list"></div>
     </aside>
     <section class="workbench">
@@ -38,7 +38,11 @@
           <div><h1 id="name">讀取行情中</h1><small id="symbol"></small></div>
         </div>
         <div class="quote"><strong id="last"></strong><span id="change"></span></div>
-        <div class="asof"><span id="source"></span><button id="refresh" title="向 FinMind 更新本檔日 K" aria-label="更新本檔日 K"><i data-lucide="refresh-cw"></i></button></div>
+        <div class="asof"><span id="source"></span><button id="refresh" title="向 FinMind 查詢本檔日 K，無盤中報價" aria-label="更新本檔日 K"><i data-lucide="refresh-cw"></i>日 K</button></div>
+      </div>
+      <div id="quote-options" hidden>
+        <span id="quote-state"></span>
+        <button id="quote-connect" type="button">連接個人行情</button>
       </div>
       <div id="tape-strip">
         <div id="flow-quote" hidden>
@@ -118,6 +122,7 @@
           <summary>連接個人行情 <span>即時成交 · 內外盤 · 分 K</span></summary>
           <p>使用自己的行情授權，與本站登入分開。僅支援富果行情 API，基本方案不含盤後籌碼。<a href="https://developer.fugle.tw/docs/key/" target="_blank" rel="noopener noreferrer">到官方登入及管理金鑰 ↗</a></p>
           <p>只輸入個人行情金鑰，請勿輸入帳密或下單憑證。金鑰由此裝置直送 api.fugle.tw。連線會在本站各頁跟隨選股，同步追蹤目前個股與最先加入的另外 4 檔自選股。收盤後重新連線僅顯示當日可用的最後成交。分頁轉入背景或按「中斷及清除」會清除連線。<a href="https://developer.fugle.tw/docs/data/intro/" target="_blank" rel="noopener noreferrer">資料使用規範</a></p>
+          <p>盤中若串流中斷或超過 10 秒沒有新成交，本站會定時查詢目前個股，並顯示實際成交時間。只收到定時報價時，盤中訊號暫停。</p>
           <div class="parameters live-controls">
             <label>個人行情 API 金鑰<input id="fugle-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512" placeholder="僅限本人使用"></label>
             <button id="live-start" type="button" class="primary">連線並跟隨選股</button>

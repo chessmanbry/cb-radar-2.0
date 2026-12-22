@@ -32,7 +32,6 @@ export function publicCloses(onChange:()=>void, select:(id:string)=>void) {
   async function update(stocks:Record<string,Stock>) {
     if (busy || document.hidden || Date.now()-checked<60000) return
     busy=true
-    checked=Date.now()
     try {
       const response=await fetch('./quotes.json',{cache:'no-cache',credentials:'omit',signal:AbortSignal.timeout(15000)})
       if (!response.ok) return
@@ -60,6 +59,7 @@ export function publicCloses(onChange:()=>void, select:(id:string)=>void) {
         picker.replaceChildren(new Option('切換至榜上個股',''),...options.map(([id,s])=>new Option(s.rank+'　'+id+' '+s.name,id)))
         changed=true
       }
+      checked=Date.now()
       if (changed) onChange()
     } catch { /* A failed refresh leaves the visible source date unchanged. */ }
     finally {busy=false}

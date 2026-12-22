@@ -24,7 +24,6 @@ let code = ''
 let snapshot: Snapshot
 let revision = 0
 let tab = 'chart'
-const refreshed = new Set<string>()
 const favorites = new Set<string>()
 try {
   for (const id of JSON.parse(localStorage.getItem('cb-radar:stars') ?? '[]')) favorites.add(id)
@@ -64,8 +63,13 @@ function updateHeader() {
   $('last').textContent=fmt(t?.price??last)
   $('last').className=$('change').className=color(delta)
   $('change').textContent=pct(delta)
-  $('source').textContent=t ? (isLive(t)?'即時 ':sessionOpen(Date.now())?'最近成交 ':'盤後 ')+clock.format(t.timestamp) :
-    ((bars===stock.bars && refreshed.has(code))?'個人更新':'盤後')+' · '+(bars.at(-1)?.[0]??'未載入').replaceAll('-', '‑')
+  $('source').textContent=t ? (isLive(t)?(t.polled?'定時查價 ':'即時 '):sessionOpen(Date.now())?'最近成交 ':'盤後 ')+clock.format(t.timestamp) :
+    (bars.length ? '收盤價 · '+bars.at(-1)![0].replaceAll('-', '‑') : '尚無收盤價')
+  $('price-heading').textContent=tapes.size?'● 即時　◷ 定時　無時間為收盤':'收盤價 / 漲跌幅'
+  const started=!$('live-stop').hidden
+  $('quote-options').hidden=!!t
+  $('quote-state').textContent=started?(sessionOpen(Date.now())?'等待本檔成交資料':'非一般交易時段'):'即時報價需個人授權'
+  $('quote-connect').hidden=started
   const box=$('flow-quote')
   box.hidden=!t
   if (t) {
@@ -88,7 +92,7 @@ function setRow(row:HTMLElement,id:string) {
   value.replaceChildren(fmt(t?.price??last),label)
   const live=t && isLive(t)
   row.classList.toggle('streaming',!!live)
-  row.querySelector('span small')!.textContent=id+(favorites.has(id)?' ★':'')+(t?(live?' ●':sessionOpen(Date.now())?' 舊':' 收'):'')
+  row.querySelector('span small')!.textContent=id+(favorites.has(id)?' ★':'')+(t?(live?(t.polled?' ◷':' ●'):sessionOpen(Date.now())?' 舊':' 收'):'')
   if (t) {
     const middle=document.createElement('div')
     middle.className='tape-mini'
@@ -221,15 +225,20 @@ async function refresh() {
   try {
     const bars = await prices(code, today())
     if (revision !== request) return
-    if (!bars.length || bars.at(-1)![0] < (stock.bars.at(-1)?.[0] ?? '')) {
+    const previous = closing.series(code, stock).at(-1)
+    const latest = bars.at(-1)
+    if (!latest || latest[0] < (previous?.[0] ?? '')) {
       throw new Error('未取得較新的有效行情，保留本機資料。')
     }
-    stock.bars = bars
-    refreshed.add(code)
-    renderQuote()
-    renderList()
-    selectBroker(code, bars.at(-1)![0], true)
-    $('notice').textContent = '已更新本檔日 K。CB 與模型仍使用匯出時的快照。'
+    const unchanged=previous && previous.every((v,i)=>v===latest[i])
+    if (!unchanged || stock.bars.length<bars.length) {
+      stock.bars = bars
+      renderQuote()
+      renderList()
+      selectBroker(code, latest[0], true)
+    }
+    $('notice').textContent = unchanged ? latest[0]+' 的日 K 沒有變動。更新日 K 無法取得盤中報價。' :
+      '日 K 已更新至 '+latest[0]+'。CB 與模型仍使用匯出時的快照。'
   } catch (error) {
     if (revision === request) $('notice').textContent = (error as Error).message
   } finally {
@@ -273,6 +282,11 @@ function ready(data: Snapshot) {
     live(code,tab==='intraday')
   }
   $('refresh').onclick = refresh
+  $('quote-connect').onclick = () => {
+    switchTab('intraday')
+    document.querySelector<HTMLDetailsElement>('.feed-settings')!.open=true
+    $('fugle-key').focus()
+  }
   $('find').onclick = () => { $('picker').classList.add('open'); input.focus() }
   $('close-picker').onclick = () => $('picker').classList.remove('open')
   document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach(button => {
@@ -296,6 +310,7 @@ function ready(data: Snapshot) {
   update()
   setInterval(update,300000)
   document.addEventListener('visibilitychange',update)
+  window.addEventListener('online',update)
 }
 
 if (embedded) {

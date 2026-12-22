@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {backtest,type Study} from '../src/workflow.ts'
 import {measure,readMarks} from '../src/marks.ts'
-import {isLive,parseQuote,quoteDay,subscriptions,watchList} from '../src/tape.ts'
+import {isLive,parseQuote,quoteBackup,quoteDay,subscriptions,watchList} from '../src/tape.ts'
 
 const now=Date.parse('2026-12-21T10:15:00+08:00')
 const raw={symbol:'6184',date:'2026-12-21',referencePrice:100,
@@ -95,4 +95,54 @@ test('Python workflow reproduces browser trades and rejects arbitrary input',()=
     assert.deepEqual(JSON.parse(r.stdout),backtest(input))
   }
   assert.notEqual(run({...input,code:'arbitrary'}).status,0)
+})
+
+test('personal fallback limits calls, ages trades and never polls after close or disconnect',async t=>{
+  t.mock.timers.enable({apis:['Date'],now})
+  let count=0
+  let last=parseQuote(raw,now)
+  const backup=quoteBackup(async symbol=>{
+    count++
+    return {...raw,symbol,lastTrade:{time:Date.now()*1000,price:107}}
+  },()=>last,q=>{last=q},assert.fail)
+  backup.select('6184')
+  await backup.check()
+  assert.equal(count,0)
+  t.mock.timers.tick(10000)
+  await Promise.all([backup.check(),backup.check()])
+  assert.equal(count,1)
+  assert.equal(last?.price,107)
+  assert.ok(last?.polled)
+  last=null
+  t.mock.timers.tick(9000)
+  await backup.check()
+  assert.equal(count,1)
+  backup.select('')
+  t.mock.timers.tick(2000)
+  await backup.check()
+  backup.select('6184')
+  t.mock.timers.tick(4*3600000)
+  await backup.check()
+  assert.equal(count,1)
+})
+test('late HTTP responses cannot replace streaming quotes or follow another selection',async t=>{
+  t.mock.timers.enable({apis:['Date'],now})
+  let finish!:(q:unknown)=>void
+  let last:ReturnType<typeof parseQuote>=null
+  const backup=quoteBackup(()=>new Promise(resolve=>{finish=resolve}),()=>last,assert.fail,assert.fail)
+  backup.select('6184')
+  const pending=backup.check()
+  backup.select('2330')
+  backup.select('6184')
+  finish(raw)
+  await pending
+  const current=backup.check()
+  last=parseQuote(raw,now)
+  finish({...raw,lastTrade:{time:now*1000,price:99}})
+  await current
+  last=null
+  t.mock.timers.tick(11000)
+  const other=backup.check()
+  finish({...raw,symbol:'2330'})
+  await other
 })

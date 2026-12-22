@@ -312,3 +312,15 @@ dialog textarea {resize:vertical;min-height:132px;font-family:inherit}
   #tape-strip {flex-wrap:wrap}
   #flow-quote {min-width:100%}
 }
+#quote-options {
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin-bottom:12px;
+  font-size:13px; color:var(--soft)
+}
+#quote-options button {padding:7px 9px; color:var(--accent); border:1px solid var(--border)}
+#quote-state {margin-right:auto}
+.asof #refresh {white-space:nowrap;gap:5px;color:var(--accent);border:1px solid var(--border)}
+@media(max-width:640px) {
+  #quote-options {font-size:12px;gap:6px}
+  .asof #refresh {padding:7px 5px;margin-left:4px}
+  .asof #refresh svg {width:14px}
+}

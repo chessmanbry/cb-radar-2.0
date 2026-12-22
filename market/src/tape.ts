@@ -2,7 +2,7 @@ import type { Bar } from './data.ts'
 import { sessionMinute, taipeiDay } from './minute-model.ts'
 
 export type Tape = {
-  dayBar?:Bar; symbol:string; price:number; timestamp:number; change:number|null
+  polled?:boolean; dayBar?:Bar; symbol:string; price:number; timestamp:number; change:number|null
   bid:number|null; ask:number|null; unclassified:number|null
 }
 export function quoteDay(now:number) {
@@ -78,4 +78,38 @@ export function subscriptions(send:(event:string,data:Record<string,string>)=>vo
       sync()
     },
   }
+}
+
+// Only the selected stock may use the HTTP fallback. A late response cannot
+// revive a cleared session, replace a newer trade, or win a tie with streaming.
+export function quoteBackup(fetchQuote:(symbol:string)=>Promise<unknown>,
+  current:()=>Tape|undefined, accept:(t:Tape)=>void, failed:(error:unknown)=>void) {
+  let symbol='', revision=0, pending=false, checked=0
+  function select(next:string) {
+    revision++
+    symbol=next
+    checked=0
+    pending=false
+  }
+  async function check() {
+    const now=Date.now()
+    const previous=current()
+    if (!sessionOpen(now) || !/^\d{4}$/.test(symbol) || pending || now-checked<10000 ||
+        (previous && previous.symbol===symbol && now-previous.timestamp<10000)) return
+    const id=revision
+    checked=now
+    pending=true
+    try {
+      const payload=await fetchQuote(symbol)
+      if (revision!==id) return
+      const q=parseQuote(payload,Date.now())
+      const last=current()
+      if (q?.symbol===symbol && (!last || last.timestamp<q.timestamp)) accept({...q,polled:true})
+    } catch (error) {
+      if (revision===id) failed(error)
+    } finally {
+      if (revision===id) pending=false
+    }
+  }
+  return {select,check}
 }

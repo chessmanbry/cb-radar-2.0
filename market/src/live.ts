@@ -1,4 +1,4 @@
-import { isLive, parseQuote, quoteDay, sessionOpen, subscriptions, watchList, type Tape } from './tape'
+import { isLive, parseQuote, quoteBackup, quoteDay, sessionOpen, subscriptions, watchList, type Tape } from './tape'
 import { init, type Chart } from 'klinecharts'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { drawingTools } from './drawings'
@@ -20,23 +20,25 @@ async function candles(symbol: string, key: string, historical: boolean) {
     params.set('to', taipeiDay(Date.now() - 86400000))
   }
   const url = endpoint + (historical ? 'historical' : 'intraday') + '/candles/' + symbol + '?' + params
+  return normalizeMinutes(await request(url,key), symbol)
+}
+
+class FeedError extends Error {
+  constructor(readonly status:number) { super('個人行情查詢失敗') }
+}
+
+async function request(url:string,key:string):Promise<unknown> {
   const headers = {'X-API-KEY': key}
-  let code: number
-  let payload: unknown
   if (Capacitor.isNativePlatform()) {
     const res = await CapacitorHttp.get({url, headers, disableRedirects: true,
       connectTimeout: 10000, readTimeout: 20000})
-    code = res.status
-    payload = res.data
-  } else {
-    const res = await fetch(url, {headers, credentials: 'omit', redirect: 'error',
-      cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000)})
-    code = res.status
-    if (!res.ok) throw new Error(code === 429 ? '額度已達上限，已停止查詢' : '富果查詢失敗，請核對個人金鑰及資料權限')
-    payload = await res.json()
+    if (res.status!==200) throw new FeedError(res.status)
+    return res.data
   }
-  if (code !== 200) throw new Error(code === 429 ? '額度已達上限，已停止查詢' : '富果查詢失敗，請核對個人金鑰及資料權限')
-  return normalizeMinutes(payload, symbol)
+  const res = await fetch(url, {headers, credentials: 'omit', redirect: 'error',
+    cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000)})
+  if (!res.ok) throw new FeedError(res.status)
+  return res.json()
 }
 
 export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<string,Tape>)=>void) {
@@ -54,7 +56,30 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
   }
   let symbol = ''
   let active = false
-  let connected = false
+  let minuteReady = false
+  let firstCheck:ReturnType<typeof setTimeout>|undefined
+  let reconnect:ReturnType<typeof setTimeout>|undefined
+  let retries=0
+  const backup=quoteBackup(async stock=>{
+    requestBudget()
+    return request(endpoint+'intraday/quote/'+stock,key)
+  },()=>quotes.get(symbol),q=>{
+    quotes.set(q.symbol,q)
+    if (!paintTimer) repaint()
+  },error=>{
+    if (!stopOnDenial(error)) status('本檔報價查詢暫時失敗，將自動重試。請留意最後成交時間。')
+  })
+  function stopOnDenial(error:unknown) {
+    if (!(error instanceof FeedError) || ![401,403,429].includes(error.status)) return false
+    reset()
+    status(error.status===429?'已達查詢上限，已停止連線。':'無法驗證個人行情，請確認金鑰與權限。')
+    return true
+  }
+  function scheduleCheck() {
+    clearTimeout(firstCheck)
+    backup.select(symbol)
+    firstCheck=setTimeout(()=>void backup.check(),750)
+  }
   let generation = 0
   let key = ''
   let socket: WebSocket | null = null
@@ -68,17 +93,21 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
   const status = (message: string) => { $('live-status').textContent = message }
   function reset() {
     clearInterval(heartbeat)
+    heartbeat=undefined
+    clearTimeout(reconnect)
+    retries=0
+    clearTimeout(firstCheck)
+    backup.select('')
     clearTimeout(debounce)
     clearTimeout(paintTimer)
     paintTimer=undefined
     channels=undefined
     quotes.clear()
-    onPrices(quotes)
     generation++
     clearTimeout(timer)
     socket?.close()
     socket = null
-    connected = false
+    minuteReady = false
     key = ''
     keyField().value = ''
     bars = []
@@ -89,6 +118,7 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     view?.applyNewData([])
     $('minute-tools').hidden = $('live-stop').hidden = true
     $('live-chart').hidden = true
+    onPrices(quotes)
     $('live-start').removeAttribute('disabled')
   }
   function draw() {
@@ -122,7 +152,7 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     if (!last) return
     const quote=quotes.get(symbol)
     const now = Date.now()
-    const fresh = connected && !!quote && isLive(quote,now) &&
+    const fresh = channels && minuteReady && !!quote && !quote.polled && isLive(quote,now) &&
       taipeiDay(last.timestamp) === taipeiDay(now) && now - last.timestamp <= 180000
     const cards = document.createElement('div')
     cards.className = 'cards'
@@ -147,11 +177,14 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     else text(root,'p','至少需要 5 個歷史交易日及足夠的正負樣本，才會顯示模型風險。')
   }
   function follow() {
-    if (!channels) return
-    channels.follow(symbol,favorites)
-    const wanted=watchList(symbol,favorites)
+    channels?.follow(symbol,favorites)
+    const wanted=channels?watchList(symbol,favorites):[symbol]
     for (const id of quotes.keys()) if (!wanted.includes(id)) quotes.delete(id)
     onPrices(quotes)
+    if (!channels) {
+      status('串流未連線，盤中定時查詢 '+symbol+'。其他自選股與即時訊號暫停。')
+      return
+    }
     status((sessionOpen(Date.now())?'追蹤 ':'盤後快照 ')+wanted.join('、')+
       (sessionOpen(Date.now())?' · 以成交時間為準，分 K 每 30 秒更新。':' · 僅顯示當日可用的最後成交。'))
   }
@@ -160,9 +193,16 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     onPrices(quotes)
     if (active) render()
   }
+  // Only retry transport failures. Explicit service denials must stop the session.
+  function reconnectLater() {
+    if (retries>=2 || !sessionOpen(Date.now())) return
+    const wait=[5000,20000][retries++]
+    reconnect=setTimeout(()=>{
+      if (!key || !heartbeat || socket || document.hidden || !sessionOpen(Date.now())) return
+      try {startSocket()} catch {reconnectLater()}
+    },wait)
+  }
   function startSocket() {
-    const sessionDay=taipeiDay(Date.now())
-    const openedDuringTrading=sessionOpen(Date.now())
     const ws=new WebSocket(socketEndpoint)
     socket=ws
     ws.onopen=()=>{
@@ -177,7 +217,6 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
           channels=subscriptions((event,data)=>{
             if (ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({event,data}))
           })
-          connected=true
           follow()
         } else if (m.event==='subscribed'||m.event==='unsubscribed') {
           channels?.event(m.event,m.data)
@@ -192,20 +231,38 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
         }
       } catch { /* Invalid messages cannot change the display. */ }
     }
-    ws.onclose=()=>{
+    ws.onclose=event=>{
       if (socket!==ws) return
-      reset()
-      status('連線已中斷。已清除個人行情，請重新連線。')
+      if (!sessionOpen(Date.now()) || ![1000,1006,1011].includes(event.code)) {
+        reset()
+        status('行情連線已結束，請確認權限與連線數。')
+        return
+      }
+      socket=null
+      channels=undefined
+      const t=quotes.get(symbol)
+      if (t) quotes.set(symbol,{...t,polled:true})
+      follow()
+      if (active) render()
+      void backup.check()
+      reconnectLater()
     }
+  }
+  function startQuotes() {
+    const sessionDay=taipeiDay(Date.now())
+    const openedDuringTrading=sessionOpen(Date.now())
     heartbeat=setInterval(()=>{
       if (taipeiDay(Date.now())!==sessionDay || (openedDuringTrading && !sessionOpen(Date.now()))) {
         reset()
         status('一般交易時段已結束，已中斷連線。')
       } else {
+        if (openedDuringTrading) void backup.check()
         onPrices(quotes)
         if (active) render()
       }
     },5000)
+    if (openedDuringTrading) scheduleCheck()
+    try {startSocket()} catch {follow(); reconnectLater()}
   }
   async function update(id: number, stock: string) {
     if (id !== generation || !active || !key) return
@@ -214,12 +271,14 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
       lastRequest = Date.now()
       const next = await candles(stock, key, false)
       if (id !== generation) return
-      if (!next.length && socket && sessionOpen(Date.now())) {
+      minuteReady=next.length>0
+      if (!next.length && heartbeat && sessionOpen(Date.now())) {
+        render()
         status('尚未收到這檔的分 K，等待成交。')
         timer=setTimeout(()=>void loadStock(),30000)
         return
       }
-      if (!next.length && socket) {
+      if (!next.length && heartbeat) {
         status('此股尚無分 K，僅顯示可用報價。')
         return
       }
@@ -230,24 +289,33 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
       if (!sessionOpen(Date.now())) {
         if (channels) follow()
         else status('目前非一般交易時段。顯示最近一個交易日分鐘 K。')
-        if (!socket) $('live-start').removeAttribute('disabled')
-      } else if (key && !connected) {
-        status('已載入分鐘 K，等待即時成交串流。')
+        if (!heartbeat) $('live-start').removeAttribute('disabled')
+      } else if (channels || !socket) {
+        follow()
       }
       if (key && sessionOpen(Date.now()) && active && !document.hidden) {
         timer = setTimeout(() => void update(id, stock), 30000)
       }
-    } catch {
-      if (id !== generation) return
-      reset()
-      status('行情查詢失敗或額度已滿，已停止更新。請確認權限後重新連線。')
+    } catch (error) {
+      if (id !== generation || stopOnDenial(error)) return
+      minuteReady=false
+      if (heartbeat && sessionOpen(Date.now())) {
+        status('分 K 暫時無法更新，30 秒後重試。個股報價繼續更新。')
+        render()
+        timer=setTimeout(()=>void loadStock(),30000)
+      } else if (heartbeat) {
+        status('無法載入分鐘 K，僅顯示可用報價。')
+      } else {
+        reset()
+        status('行情查詢失敗，請確認權限後重新連線。')
+      }
     }
   }
   async function loadStock() {
     const id=generation, stock=symbol
     if (!key || !active) return
     await update(id,stock)
-    if (id!==generation || !bars.length) return
+    if (id!==generation || !minuteReady || !bars.length) return
     try {
       requestBudget()
       const history=await candles(stock,key,true)
@@ -257,7 +325,7 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     } catch {
       if (id===generation) status('分鐘 K 已載入，但歷史訓練資料無法取得，風險模型暫停。')
     } finally {
-      if (id===generation && !socket) key=''
+      if (id===generation && !heartbeat) key=''
     }
   }
   $('live-start').onclick=()=>{
@@ -267,11 +335,10 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     reset()
     key=supplied
     $('live-stop').hidden=false
+    onPrices(quotes)
     $('live-start').setAttribute('disabled','')
     status('載入分鐘 K 與最近歷史資料…')
-    if (quoteDay(Date.now())) {
-      try {startSocket()} catch {reset();status('無法開啟行情連線。');return}
-    }
+    if (quoteDay(Date.now())) startQuotes()
     void loadStock()
   }
   $('live-stop').onclick=()=>{reset();status('已中斷連線並清除個人金鑰及行情。')}
@@ -287,10 +354,10 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
     const changed=code!==symbol
     const entering=visible && !active
     if (changed || !visible) keyField().value=''
-    if ((changed || !visible) && !socket && (bars.length || key)) reset()
+    if ((changed || !visible) && !heartbeat && (bars.length || key)) reset()
     symbol=code
     active=visible
-    if (!socket) {
+    if (!heartbeat) {
       if (changed || !visible) status('未連線 · 仍可使用盤後日 K 研究。')
       return
     }
@@ -300,6 +367,8 @@ export function createLivePanel(favorites:Set<string>,onPrices:(quotes:Map<strin
       clearTimeout(debounce)
       drawing?.cancel()
       if (changed) {
+        if (sessionOpen(Date.now())) scheduleCheck()
+        minuteReady=false
         bars=[]
         forest=null
         series=''

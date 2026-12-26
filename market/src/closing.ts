@@ -1,18 +1,19 @@
 import { type Bar, type Stock, validDate, fmt } from './data.ts'
+import { type Reports } from './signals'
 import { $, table, text } from './ui'
 
 interface Rankings {
   day:string
   stocks:Record<string,{name:string;rank:number;firms:[number,string,number,number][]}>
 }
-interface Report {
-  markets:Record<string,{day:string;bars:Record<string,number[]>}>
+interface Report extends Reports {
   brokers?:Rankings
 }
 
 export function publicCloses(onChange:()=>void, select:(id:string)=>void) {
   const latest = new Map<string,Bar>()
   let rankings:Rankings|undefined
+  const reports:Reports={markets:{},focus:{}}
   let checked=0, busy=false
   const picker=$('rank-stock') as HTMLSelectElement
   function show(code:string) {
@@ -37,8 +38,15 @@ export function publicCloses(onChange:()=>void, select:(id:string)=>void) {
       if (!response.ok) return
       const report:Report=await response.json()
       let changed=false
-      for (const [market,{day,bars}] of Object.entries(report.markets)) {
-        if (!validDate(day)) continue
+      const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10)
+      for (const [market,source] of Object.entries(report.markets)) {
+        const {day,bars}=source
+        if (!['上市','上櫃'].includes(market) || !validDate(day) || day>today ||
+            day<(reports.markets[market]?.day??'') || !bars || Object.keys(bars).length<600) continue
+        if (JSON.stringify(source)!==JSON.stringify(reports.markets[market])) {
+          reports.markets[market]=source
+          changed=true
+        }
         for (const [id,v] of Object.entries(bars)) {
           const stock=stocks[id]
           if (!stock || stock.market!==market || day <= (stock.bars.at(-1)?.[0]??'') ||
@@ -49,6 +57,14 @@ export function publicCloses(onChange:()=>void, select:(id:string)=>void) {
           const bar:Bar=[day,o,h,l,c,volume]
           if (String(latest.get(id))!==String(bar)) {latest.set(id,bar);changed=true}
         }
+      }
+      for (const key of ['up','down','amount','activity'] as const) {
+        const item=report.focus?.[key]
+        const prior=reports.focus?.[key]
+        if (!item || !validDate(item.day) || item.day>today || item.day<(prior?.day??'') ||
+            JSON.stringify(item)===JSON.stringify(prior)) continue
+        reports.focus={...reports.focus,[key]:item}
+        changed=true
       }
       if (report.brokers && validDate(report.brokers.day) && report.brokers.day>=(rankings?.day??'') &&
           JSON.stringify(rankings)!==JSON.stringify(report.brokers)) {
@@ -68,5 +84,5 @@ export function publicCloses(onChange:()=>void, select:(id:string)=>void) {
     const last=latest.get(id)
     return last && last[0]>(stock.bars.at(-1)?.[0]??'') ? [...stock.bars,last] : stock.bars
   }
-  return {show,update,series}
+  return {show,update,series,reports}
 }

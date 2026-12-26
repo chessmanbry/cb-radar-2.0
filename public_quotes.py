@@ -9,6 +9,7 @@ import requests
 from config import TWSE_DAILY_URL, TPEX_STOCK_URL, tw_now
 from market_data import stock_rows
 from fetch import HEADERS
+from open_market import collect
 
 TARGET = Path(__file__).parent / "market" / "public" / "quotes.json"
 RANKING = "https://www.tpex.org.tw/openapi/v1/tpex_active_broker_volume"
@@ -66,9 +67,15 @@ def main():
                     stocks = stock_rows(response.json(), day, market)
                     if len(stocks) < 600:
                         raise ValueError("incomplete market report")
-                    data["markets"][market] = {"day": day, "bars": {k: v[2:] for k, v in stocks.items()}}
+                    bars = {k: v[2:] for k, v in stocks.items()}
+                    current = data["markets"].get(market, {})
+                    if current.get("day") != day or current.get("bars") != bars:
+                        data["markets"][market] = {"day": day, "bars": bars}
                 except (requests.RequestException, ValueError, IndexError, TypeError, KeyError, AttributeError) as exc:
                     print("::warning::", market, day, "no new close", type(exc).__name__)
+        # Never treat an intraday partial list as a completed trading day.
+        if now.hour >= 14 or now.hour < 9:
+            collect(session, data, day)
         try:
             response = session.get(RANKING, timeout=20)
             response.raise_for_status()

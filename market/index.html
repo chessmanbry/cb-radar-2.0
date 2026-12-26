@@ -22,9 +22,10 @@
   </header>
   <main>
     <aside id="picker">
-      <div class="search"><i data-lucide="search"></i><input id="search" type="search" placeholder="股票代碼、公司或 CB" aria-label="搜尋股票"><button class="compact" id="close-picker" aria-label="關閉選股"><i data-lucide="x"></i></button></div>
+      <div class="search"><i data-lucide="search"></i><input id="search" type="search" placeholder="代號、名稱、CB 或標籤" aria-label="搜尋股票或標籤"><button class="compact" id="close-picker" aria-label="關閉選股"><i data-lucide="x"></i></button></div>
       <div class="filters" id="filters">
         <button data-filter="cb" class="selected">有 CB</button>
+        <button data-filter="strong">強勢股</button>
         <button data-filter="all">全部</button>
         <button data-filter="star">自選</button>
       </div>
@@ -32,6 +33,11 @@
       <div id="list"></div>
     </aside>
     <section class="workbench">
+      <section id="strength" aria-label="盤後強勢股" hidden>
+        <button id="board-title" aria-haspopup="dialog"><i data-lucide="trending-up"></i><span>強勢股<small id="strength-date"></small></span></button>
+        <div id="leaders"></div>
+        <button id="show-leaders" aria-haspopup="dialog">看榜單 ›</button>
+      </section>
       <div class="ticker">
         <div class="identity">
           <button id="favorite" aria-label="加入自選"><i data-lucide="star"></i></button>
@@ -40,6 +46,7 @@
         <div class="quote"><strong id="last"></strong><span id="change"></span></div>
         <div class="asof"><span id="source"></span><button id="refresh" title="向 FinMind 查詢本檔日 K，無盤中報價" aria-label="更新本檔日 K"><i data-lucide="refresh-cw"></i>日 K</button></div>
       </div>
+      <div id="stock-signals" aria-label="個股盤後標籤"></div>
       <div id="quote-options" hidden>
         <span id="quote-state"></span>
         <button id="quote-connect" type="button">連接個人行情</button>
@@ -171,10 +178,27 @@
         <details><summary>資料來源、風險與隱私</summary>
         <p>台股可轉債、庫藏股、股權分散與當沖研究。資料可能有缺漏及延遲，歷史模擬不保證未來結果，本站不提供下單或資產託管。</p>
         <p>行情與當沖標的取自 <a href="https://data.gov.tw/dataset/11549">臺灣證券交易所</a>、<a href="https://data.gov.tw/dataset/11371">櫃買中心</a>。<a href="https://data.gov.tw/dataset/11452">集保結算所股權分散表</a>、<a href="https://github.com/wirelessr/tdcc-opendata-archive">歷史封存</a>。開放資料依<a href="https://data.gov.tw/license">政府資料開放授權條款第 1 版</a>使用。事件請核對<a href="https://mops.twse.com.tw/">公開資訊觀測站</a>。</p>
+        <p>金融監督管理委員會證券期貨局（證交所、櫃買中心）2026 年起每日開放資料，版本依榜單及個股標示日期。包含<a href="https://data.gov.tw/dataset/11549">上市個股日成交資訊</a>、<a href="https://data.gov.tw/dataset/11370">上櫃股票行情</a>、上櫃盤中個股<a href="https://data.gov.tw/dataset/17251">成交金額</a>、<a href="https://data.gov.tw/dataset/17252">漲幅</a>與<a href="https://data.gov.tw/dataset/17253">跌幅排行</a>、<a href="https://data.gov.tw/dataset/11671">每 5 秒委託成交統計</a>。此開放資料依<a href="https://data.gov.tw/license">政府資料開放授權條款第 1 版</a>進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。強勢股與個股標籤為本站自行分析。</p>
         <p>盤中連線僅將所選與追蹤股票代碼送至個人行情服務。內盤、外盤為累計成交量，灰色為其餘成交量。自選與日、週、月 K 畫線儲存在此瀏覽器，分 K 畫線限本次連線。登入後才記錄帳號信箱、登入時間與功能開啟次數供管理員查看。使用統計不記錄個股、金額或分點明細。請勿在留言附上個資、投資帳戶或密碼。</p></details>
       </footer>
     </section>
   </main>
+  <dialog id="market-dialog" aria-labelledby="market-title">
+    <div class="board-head">
+      <button id="market-close" aria-label="關閉榜單">×</button>
+      <small id="market-date"></small><h2 id="market-title">盤後榜單</h2>
+      <div id="market-tabs">
+        <button data-view="strong">強勢股</button>
+        <button data-view="up">上櫃漲幅</button>
+        <button data-view="down">上櫃跌幅</button>
+        <button data-view="amount">上櫃成交額</button>
+        <button data-view="activity">大盤分布</button>
+        <button data-view="tags">本檔標籤</button>
+      </div>
+    </div>
+    <div id="market-panel"></div>
+    <small class="board-credit">證交所、櫃買中心、集保結算所與公開資訊觀測站 · 盤後研究，非即時買賣訊號</small>
+  </dialog>
   <dialog id="modal"><button id="dismiss" aria-label="關閉">×</button><div id="dialog-body"></div><p id="msg" role="status"></p></dialog>
   <div id="error" role="alert" hidden></div>
   <script type="module" src="/src/main.ts"></script>

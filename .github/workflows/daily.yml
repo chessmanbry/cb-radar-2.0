@@ -12,6 +12,7 @@ on:
       - ".github/workflows/daily.yml"
       - "market/src/**"
       - "public_quotes.py"
+      - "open_market.py"
       - "quantflow/*.py"
       - "market/index.html"
       - "market/package*.json"

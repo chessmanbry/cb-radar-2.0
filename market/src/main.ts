@@ -5,6 +5,8 @@ import { createIcons, Radar, Search, X, Star, RefreshCw, ChartCandlestick, Landm
   Layers, FlaskConical, Maximize2, Upload, Activity, TrendingUp } from 'lucide'
 import { initStrategy } from './strategy'
 import { setupChart } from './chart'
+import { screen, readChange } from './signals'
+import { createBoard, miniTags } from './board'
 import { publicCloses } from './closing'
 import { isLive, sessionOpen, type Tape } from './tape'
 import { createLivePanel } from './live'
@@ -22,6 +24,13 @@ const embedded = window.parent !== window
 let filter = 'cb'
 let code = ''
 let snapshot: Snapshot
+let research: Snapshot
+let board: ReturnType<typeof createBoard>
+let analysis: ReturnType<typeof screen>
+function rebuildSignals() {
+  analysis=screen(research,closing.reports,closing.series)
+  board.render(analysis,code)
+}
 let revision = 0
 let tab = 'chart'
 const favorites = new Set<string>()
@@ -35,6 +44,7 @@ createIcons({icons:{Radar, Search, X, Star, RefreshCw, ChartCandlestick, Landmar
 let tapes = new Map<string,Tape>()
 const clock = new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'})
 const closing = publicCloses(()=>{
+  rebuildSignals()
   renderList()
   updateHeader()
   closing.show(code)
@@ -59,7 +69,7 @@ function updateHeader() {
   const bars=closing.series(code,stock)
   const t=tapes.get(code)
   const {last,change}=quote({...stock,bars})
-  const delta=t?t.change:change
+  const delta=t?t.change:closingChange(code,bars,change)
   $('last').textContent=fmt(t?.price??last)
   $('last').className=$('change').className=color(delta)
   $('change').textContent=pct(delta)
@@ -84,8 +94,8 @@ function setRow(row:HTMLElement,id:string) {
   const stock=snapshot.stocks[id]
   const bars=closing.series(id,stock)
   const {last,change}=quote({...stock,bars})
-  const value=row.lastElementChild!
-  const delta=t?t.change:change
+  const value=row.children[2]
+  const delta=t?t.change:closingChange(id,bars,change)
   const label=document.createElement('small')
   label.textContent=pct(delta)
   label.className=color(delta)
@@ -102,7 +112,7 @@ function setRow(row:HTMLElement,id:string) {
     middle.append(time)
     row.children[1].replaceWith(middle)
   } else if (row.children[1].classList.contains('tape-mini')) {
-    row.children[1].replaceWith(sparkline({...stock,bars},color(change)))
+    row.children[1].replaceWith(sparkline({...stock,bars},color(closingChange(id,bars,change))))
   }
 }
 let painted = new Set<string>()
@@ -117,6 +127,12 @@ const live = createLivePanel(favorites,quotes=>{
   }
   painted=new Set(quotes.keys())
 })
+function closingChange(id:string,bars:Stock['bars'],fallback:number|null) {
+  const market=snapshot.stocks[id].market
+  const report=closing.reports.markets[market]
+  if (!report?.moves || report.day!==bars.at(-1)?.[0]) return fallback
+  return readChange(closing.reports,market,id,bars.at(-1))??null
+}
 function quote(stock: Stock) {
   const last = stock.bars.at(-1)?.[4]
   const prev = stock.bars.at(-2)?.[4]
@@ -143,16 +159,21 @@ function sparkline(stock: Stock, direction: string) {
 function renderList() {
   const query = input.value.trim().toLowerCase()
   const entries = Object.entries(snapshot.stocks).filter(([id, stock]) => {
-    if (query) return [id, stock.name, ...stock.bonds.flatMap(b => [b.id,b.name])]
+    if (query) return [id, stock.name, ...analysis.signals.get(id)!.tags.map(t=>t.label), ...stock.bonds.flatMap(b => [b.id,b.name])]
       .some(t => t.toLowerCase().includes(query))
+    if (filter === 'strong') return analysis.signals.get(id)!.strong
     if (filter === 'star') return favorites.has(id)
     return filter === 'all' || stock.bonds.some(b => b.active)
   })
+  if (!query && filter==='strong') {
+    const order=new Map(analysis.strong.map((s,i)=>[s.code,i]))
+    entries.sort(([a],[b])=>order.get(a)!-order.get(b)!)
+  }
   $('count').textContent = entries.length + ' 檔股票'
   const list = $('list')
   list.replaceChildren()
   if (!entries.length) {
-    list.textContent = filter === 'star' && !query ? '按股票名稱旁的星號加入自選。' : '找不到符合的股票。'
+    list.textContent = filter==='strong' && !query ? '目前沒有可列出的強勢股。' : filter === 'star' && !query ? '按股票名稱旁的星號加入自選。' : '找不到符合的股票。'
     return
   }
   let offset = 0
@@ -169,7 +190,7 @@ function renderList() {
       symbol.textContent = id + (favorites.has(id) ? '  ★' : '')
       title.append(symbol)
       const value = document.createElement('span')
-      row.append(title, sparkline({...stock,bars},color(change)), value)
+      row.append(title, sparkline({...stock,bars},color(closingChange(id,bars,change))), value, miniTags(analysis.signals.get(id)!))
       setRow(row,id)
       row.onclick = () => select(id)
       list.append(row)
@@ -187,6 +208,7 @@ function renderList() {
 
 function renderQuote() {
   const stock = snapshot.stocks[code]
+  board.showTags(code)
   $('name').textContent = stock.name
   $('symbol').textContent = code + '　' + stock.market
   updateHeader()
@@ -267,6 +289,10 @@ function switchTab(id: string) {
 
 function ready(data: Snapshot) {
   snapshot = data
+  // Individual refreshes replace stock.bars. Screen against the public series only.
+  research = {...data,stocks:Object.fromEntries(Object.entries(data.stocks).map(([id,s])=>[id,{...s}]))}
+  board=createBoard(data.stocks,openStock)
+  rebuildSignals()
   initAccount()
   selectBroker = brokerPanel(snapshot, select)
   $('stamp').textContent = 'CB 快照　' + data.day
@@ -306,7 +332,7 @@ function ready(data: Snapshot) {
   renderResearch(snapshot.research)
   const id = new URLSearchParams(location.search).get('stock') ?? '6184'
   select(Object.hasOwn(snapshot.stocks,id) ? id : Object.keys(snapshot.stocks)[0])
-  const update=()=>void closing.update(snapshot.stocks)
+  const update=()=>void closing.update(research.stocks)
   update()
   setInterval(update,300000)
   document.addEventListener('visibilitychange',update)

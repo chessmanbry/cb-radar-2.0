@@ -1,54 +1,94 @@
-# 每個交易日自動抓資料並建表。cron 用 UTC（台灣時間減 8 小時）：
-#   09:30 UTC = 台灣 17:30（主要時段，17:15 前資料通常已到齊）
-#   11:30 UTC = 台灣 19:30（備援；沒有缺資料就什麼都不做）
-# 2026-11-12：加入備援時段、逾時上限、失敗也記錄原因（data/fetch_log.csv）
-# 2026-11-18：GitHub 的排程實際上常延遲 8 小時以上（台灣半夜才跑），而且舊版只抓「今天」，
-#   某天失敗就永遠缺。改成每次都自動補齊最近 30 天缺的交易日，日期一律用台灣時間。
-#   另加一個隔天早上的時段，當作再保險。
 name: daily-cb-data
 on:
   schedule:
-    - cron: "30 9 * * 1-5"
-    - cron: "30 11 * * 1-5"
-    - cron: "0 0 * * 2-6"     # 台灣隔天 08:00：前一晚都沒跑成時補抓
+    - cron: "47 6 * * 1-5"    # 台灣 14:47 先更新現股
+    - cron: "37 7 * * 1-5"    # 台灣 15:37 現股備援
+    - cron: "30 9 * * 1-5"    # 台灣 17:30
+    - cron: "30 12 * * 1-5"   # 台灣 20:30 備援
+    - cron: "17 0 * * 2-6"    # 台灣 08:17 補抓
+  push:
+    branches: [codex/stock-research]
+    paths:
+      - ".github/workflows/daily.yml"
+      - "market/src/**"
+      - "public_quotes.py"
+      - "quantflow/*.py"
+      - "market/index.html"
+      - "market/package*.json"
   workflow_dispatch:
-    inputs:
-      day:
-        description: "指定日期（例如 2026-10-27），留空 = 自動補齊最近 30 天缺的日子"
-        required: false
-        default: ""
 
 concurrency:
-  group: daily-cb-data   # 兩個時段不會同時跑
+  group: daily-cb-data
   cancel-in-progress: false
 
 jobs:
-  run:
+  refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 30   # 一次最多補 8 天，每天約 1.5 分鐘
+    timeout-minutes: 55
     permissions:
       contents: write
-    env:
-      DAY: ${{ inputs.day }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt
-      - name: 抓資料、建表（自動補齊最近 30 天缺的交易日）
+          cache: pip
+          cache-dependency-path: requirements-research.txt
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: market/package-lock.json
+      - run: pip install -r requirements-research.txt
+      - run: python -m unittest test_public_quotes
+      - run: python scheduled_cache.py restore
+      - name: Refresh public closing bars and TPEx firm rankings
+        run: python public_quotes.py
+      - name: Collect CB and stock market reports
+        if: github.event_name != 'push' && github.event.schedule != '47 6 * * 1-5' && github.event.schedule != '37 7 * * 1-5'
         run: |
-          if [ -n "$DAY" ]; then
-            python backfill.py "$DAY"
-          else
-            python backfill.py --auto
-          fi
-      - name: 把結果（含失敗紀錄）存回 repo
+          python backfill.py --auto
+          END=$(python -c 'from datetime import timedelta; from config import tw_now, DATA_READY_HOUR; now=tw_now(); print(now.date() if now.hour >= DATA_READY_HOUR else now.date()-timedelta(days=1))')
+          python market_data.py --end "$END" --days 30
+          python disclosures.py --days 7
+          python ownership.py
+      - name: Save verified public history
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          python scheduled_cache.py pack
           git config user.name "cb-bot"
           git config user.email "cb-bot@users.noreply.github.com"
-          git add data   # data/raw 已被 .gitignore 排除
-          git commit -m "data: $(TZ=Asia/Taipei date +%F) 排程" || echo "沒有新資料"
-          git pull --rebase --autostash || true
-          git push
+          git add market/public/quotes.json data/scheduled-history data/archive data/disclosures data/daily_*.csv data/fetch_log.csv data/quality_report.csv
+          if ! git diff --cached --quiet; then
+            git commit -m "data: $(TZ=Asia/Taipei date +%F) daily update"
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD
+          fi
+      - name: Build and validate snapshot
+        env:
+          VITE_FIREBASE_CONFIG: ${{ vars.VITE_FIREBASE_CONFIG }}
+        run: |
+          test -n "$VITE_FIREBASE_CONFIG"
+          python market_snapshot.py --research
+          npm --prefix market ci --ignore-scripts
+          npm --prefix market test
+          npm --prefix market run build
+          python -c 'from publish_pages import build; build()'
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: market/dist
+  deploy:
+    needs: refresh
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        id: deployment

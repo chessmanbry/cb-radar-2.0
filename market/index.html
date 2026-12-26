@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://apis.google.com; frame-src https://cb-radar-chessman-2.firebaseapp.com https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.finmindtrade.com https://api.fugle.tw wss://api.fugle.tw https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://www.googleapis.com; base-uri 'none'; object-src 'none'; form-action 'self'">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c131c">
+  <title>台股股票分析｜CB Radar 2.0 可轉債、庫藏股、大戶籌碼與當沖研究</title>
+  <meta name="description" content="免費台股股票分析，從可轉債發行和庫藏股公告追蹤大戶持股、K 線與波段報酬。提供上市櫃個股當沖風險研究、歷史模擬與 AI 模型比較。">
+  <link rel="canonical" href="https://chessmanbry.github.io/cb-radar-2.0/">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="icon" href="./radar.svg" type="image/svg+xml">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./" aria-label="CB Radar 首頁"><i data-lucide="radar"></i>CB Radar <small>2.0</small></a>
+    <button id="find" class="compact"><i data-lucide="search"></i>選股</button>
+    <span class="stamp" id="stamp"></span>
+    <button id="suggest">網頁建議</button>
+    <button id="console" hidden>後台</button>
+    <button id="account" hidden>登入／註冊</button>
+  </header>
+  <main>
+    <aside id="picker">
+      <div class="search"><i data-lucide="search"></i><input id="search" type="search" placeholder="股票代碼、公司或 CB" aria-label="搜尋股票"><button class="compact" id="close-picker" aria-label="關閉選股"><i data-lucide="x"></i></button></div>
+      <div class="filters" id="filters">
+        <button data-filter="cb" class="selected">有 CB</button>
+        <button data-filter="all">全部</button>
+        <button data-filter="star">自選</button>
+      </div>
+      <div class="list-head"><span id="count"></span><span id="price-heading">收盤價 / 漲跌幅</span></div>
+      <div id="list"></div>
+    </aside>
+    <section class="workbench">
+      <div class="ticker">
+        <div class="identity">
+          <button id="favorite" aria-label="加入自選"><i data-lucide="star"></i></button>
+          <div><h1 id="name">讀取行情中</h1><small id="symbol"></small></div>
+        </div>
+        <div class="quote"><strong id="last"></strong><span id="change"></span></div>
+        <div class="asof"><span id="source"></span><button id="refresh" title="向 FinMind 查詢本檔日 K，無盤中報價" aria-label="更新本檔日 K"><i data-lucide="refresh-cw"></i>日 K</button></div>
+      </div>
+      <div id="quote-options" hidden>
+        <span id="quote-state"></span>
+        <button id="quote-connect" type="button">連接個人行情</button>
+      </div>
+      <div id="tape-strip">
+        <div id="flow-quote" hidden>
+          <div class="sides"><span class="down" id="inside"></span><small id="neutral"></small><span class="up" id="outside"></span></div>
+          <div class="pressure"><span></span><span></span><span></span></div>
+        </div>
+        <button id="live-stop" type="button" hidden>中斷及清除</button>
+      </div>
+      <div id="notice" role="status"></div>
+      <nav id="tabs">
+        <button data-tab="chart" class="selected"><i data-lucide="chart-candlestick"></i>技術線圖</button>
+        <button data-tab="brokers"><i data-lucide="landmark"></i>籌碼</button>
+        <button data-tab="intraday"><i data-lucide="activity"></i>當沖</button>
+        <button data-tab="swing"><i data-lucide="trending-up"></i>波段</button>
+        <button data-tab="bonds"><i data-lucide="layers"></i>可轉債</button>
+        <button data-tab="research"><i data-lucide="flask-conical"></i>策略與模型</button>
+      </nav>
+      <article id="chart">
+        <div class="tools">
+          <div id="periods" class="group">
+            <button class="selected" data-period="day">日 K</button>
+            <button data-period="week">週 K</button>
+            <button data-period="month">月 K</button>
+          </div>
+          <select id="average" aria-label="主圖指標"><option value="MA">均線</option><option value="BOLL">布林通道</option><option value="EMA">EMA</option><option value="">無主圖指標</option></select>
+          <select id="indicator" aria-label="副圖指標"><option value="VOL">成交量</option><option>MACD</option><option>RSI</option><option>KDJ</option></select>
+          <button id="expand" aria-pressed="false" title="切換大圖"><i data-lucide="maximize-2"></i>大圖</button>
+        </div>
+        <div id="draw" class="drawings"></div>
+        <div id="ohlc"></div>
+        <div id="canvas"></div>
+        <div class="foot"><span id="range"></span><span id="units">原始股價 · 單位為元、股</span></div>
+        <div id="timeline"></div>
+      </article>
+      <article id="brokers" hidden>
+        <div class="section-title"><h2>公告前後的籌碼變化</h2><small id="dual-count"></small></div>
+        <div class="inputs events">
+          <select id="event-kind" aria-label="篩選全市場公告"><option value="all">全市場公告</option><option value="dual">同日雙公告</option><option value="both">兩類皆有（含不同日）</option><option value="cb">CB 發行</option><option value="buyback">庫藏股買回</option><option value="stock">目前個股</option></select>
+          <select id="event" aria-label="選擇公告"></select>
+        </div>
+        <p id="coverage"></p>
+        <div id="disclosure"></div>
+        <div id="reaction"></div>
+        <div class="inputs choose-period"><label for="broker-date">基準日</label><input type="date" id="broker-date" aria-label="分點日期">
+          <select id="window" aria-label="觀察區間"><option value="0">單日</option><option value="1">前後 1 日</option><option value="5">前後 5 日</option><option value="10">前後 10 日</option></select>
+        </div>
+        <div id="owners"></div>
+        <section id="ranking" hidden>
+          <div class="section-title"><h2>上櫃熱門股券商進出</h2><small id="rank-date"></small></div>
+          <p>只列當期上榜券商，買賣量沿用官方原表單位。這是券商合計，無法細分到分公司，也無法辨識投資人。<a href="https://data.gov.tw/dataset/11628" rel="noopener noreferrer" target="_blank">櫃買中心開放資料 ↗</a></p>
+          <select id="rank-stock" aria-label="切換至上櫃熱門股"></select>
+          <div id="rank-table"></div>
+        </section>
+        <div class="official">
+          <div><strong>券商分點日報</strong><small id="official-note"></small></div>
+          <a id="official-link" target="_blank" rel="noopener noreferrer">前往交易所查詢 ↗</a>
+        </div>
+        <details id="licensed"><summary>券商分點買賣超 · 個人授權或自備資料</summary>
+        <div class="inputs">
+          <input type="password" autocomplete="off" id="token" placeholder="個人 FinMind Sponsor Token" aria-label="FinMind Sponsor Token">
+          <button id="query" class="primary">查詢當日</button>
+          <label class="file"><i data-lucide="upload"></i>匯入 CSV<input type="file" accept=".csv,text/csv" id="csv"></label>
+        </div>
+        <p class="info">授權碼僅送至 FinMind。匯入檔在本機處理，切換股票會清除當前結果。</p>
+        <details><summary>CSV 格式與資料來源</summary>
+          <p>支援 UTF-8 或 Big5。欄位為日期、股票代碼、分點代號、分點名稱、價格、買進股數、賣出股數，也可使用 FinMind 原始英文欄名。日期格式 YYYY-MM-DD。多日可合併於同一檔案，請提供完整明細。</p>
+          <p>FinMind 分點資料須具備 Sponsor 權限，僅供帳號本人使用。</p>
+          <p>依公開資訊觀測站主旨篩選董事會決議，以發言日配對，可能漏列或誤列。決議不代表已發行或已買回。前後取已收錄的交易日，當日另列。</p>
+          <p>集中度採每日淨買超前 15 分點合計減去淨賣超前 15 分點絕對值，期間加總後除以同期成交股數。分點是交易管道，無法識別投資人或證明主力進場。</p>
+        </details>
+        <div id="broker-result" aria-live="polite"></div>
+        </details>
+      </article>
+      <article id="intraday" hidden>
+        <h2>盤中量化研究</h2>
+        <details class="feed-settings">
+          <summary>連接個人行情 <span>即時成交 · 內外盤 · 分 K</span></summary>
+          <p>使用自己的行情授權，與本站登入分開。僅支援富果行情 API，基本方案不含盤後籌碼。<a href="https://developer.fugle.tw/docs/key/" target="_blank" rel="noopener noreferrer">到官方登入及管理金鑰 ↗</a></p>
+          <p>只輸入個人行情金鑰，請勿輸入帳密或下單憑證。金鑰由此裝置直送 api.fugle.tw。連線會在本站各頁跟隨選股，同步追蹤目前個股與最先加入的另外 4 檔自選股。收盤後重新連線僅顯示當日可用的最後成交。分頁轉入背景或按「中斷及清除」會清除連線。<a href="https://developer.fugle.tw/docs/data/intro/" target="_blank" rel="noopener noreferrer">資料使用規範</a></p>
+          <p>盤中若串流中斷或超過 10 秒沒有新成交，本站會定時查詢目前個股，並顯示實際成交時間。只收到定時報價時，盤中訊號暫停。</p>
+          <div class="parameters live-controls">
+            <label>個人行情 API 金鑰<input id="fugle-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512" placeholder="僅限本人使用"></label>
+            <button id="live-start" type="button" class="primary">連線並跟隨選股</button>
+          </div>
+        </details>
+        <div class="live-strip">
+          <span id="live-status" role="status">尚未連線。</span>
+
+        </div>
+        <section id="minute-tools" hidden>
+          <select id="minute-interval" aria-label="分 K 週期"><option value="1">1 分 K</option><option value="5">5 分 K</option><option value="15">15 分 K</option></select>
+          <div id="live-draw" class="drawings"></div>
+        </section>
+        <div id="live-chart" hidden></div>
+        <div id="live-cards"></div>
+        <p>以完成的 1 分 K 計算突破、ATR 與隨機森林風險，行情過期即暫停盤中訊號。模型投票比例未經機率校準，實際成交、跳空、流動性及漲跌停可能影響損失。僅供研究。</p>
+        <h2>盤後日 K 研究<small id="study-day"></small></h2>
+        <p id="eligible"></p>
+        <div id="risk"></div>
+        <h2>前高突破與停損模擬</h2>
+        <div class="parameters">
+          <label>停損距離<select id="atr"><option value=".25">0.25 ATR</option><option value=".5" selected>0.5 ATR</option><option value="1">1 ATR</option><option value="1.5">1.5 ATR</option></select></label>
+          <label>來回成本（%）<input type="number" id="drag" value="0.5" min="0" max="5" step="0.01" required></label>
+        </div>
+        <p>假設觸及突破價買進，跳空高於突破價則略過，觸及停損價或當日收盤退出。成本含自行假設的稅費與滑價。僅模擬價格，未回溯歷日當沖資格、漲跌停與實際成交。日 K 無法還原盤中先後，不提供即時買賣指令。</p>
+        <div id="simulation"></div>
+      </article>
+      <article id="swing" hidden>
+        <h2>事件後的波段回測</h2>
+        <div class="parameters">
+          <label>事件<select id="catalyst"><option value="buyback">庫藏股買回決議</option><option value="cb">CB 發行決議</option><option value="issued">CB 實際發行</option></select></label>
+          <label>範圍<select id="scope"><option value="all">全市場</option><option value="stock">目前個股</option></select></label>
+          <label>持有期間<select id="hold"><option value="1">1 日</option><option value="5" selected>5 日</option><option value="10">10 日</option><option value="20">20 日</option></select></label>
+          <label>來回成本（%）<input id="cost" type="number" value="0.6" min="0" max="5" step="0.01" required></label>
+        </div>
+        <p>從事件後首個交易日開盤算至第 N 日收盤，減去自訂成本。同股同日同類事件只算一次。原始價未調整除權息，沒有計入資金重疊、停牌及流動性限制。公告與實際執行不同，報酬不代表無風險套利。</p>
+        <div id="swings"></div>
+      </article>
+      <article id="bonds" hidden></article>
+      <article id="research" hidden>
+        <section id="strategy"></section>
+        <section id="models"></section>
+      </article>
+      <footer>
+        <div><a class="sign" href="https://github.com/chessmanbry/cb-radar-2.0" target="_blank" rel="noopener noreferrer">chessman</a>　台股股票分析 · 盤後研究</div>
+        <details><summary>資料來源、風險與隱私</summary>
+        <p>台股可轉債、庫藏股、股權分散與當沖研究。資料可能有缺漏及延遲，歷史模擬不保證未來結果，本站不提供下單或資產託管。</p>
+        <p>行情與當沖標的取自 <a href="https://data.gov.tw/dataset/11549">臺灣證券交易所</a>、<a href="https://data.gov.tw/dataset/11371">櫃買中心</a>。<a href="https://data.gov.tw/dataset/11452">集保結算所股權分散表</a>、<a href="https://github.com/wirelessr/tdcc-opendata-archive">歷史封存</a>。開放資料依<a href="https://data.gov.tw/license">政府資料開放授權條款第 1 版</a>使用。事件請核對<a href="https://mops.twse.com.tw/">公開資訊觀測站</a>。</p>
+        <p>盤中連線僅將所選與追蹤股票代碼送至個人行情服務。內盤、外盤為累計成交量，灰色為其餘成交量。自選與日、週、月 K 畫線儲存在此瀏覽器，分 K 畫線限本次連線。登入後才記錄帳號信箱、登入時間與功能開啟次數供管理員查看。使用統計不記錄個股、金額或分點明細。請勿在留言附上個資、投資帳戶或密碼。</p></details>
+      </footer>
+    </section>
+  </main>
+  <dialog id="modal"><button id="dismiss" aria-label="關閉">×</button><div id="dialog-body"></div><p id="msg" role="status"></p></dialog>
+  <div id="error" role="alert" hidden></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

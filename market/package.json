@@ -1,0 +1,32 @@
+{
+  "name": "cb-radar-market",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "sync": "npm run build && cap sync",
+    "ios": "cap open ios",
+    "android": "cap open android",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0",
+    "firebase": "13.5.1",
+    "klinecharts": "9.8.12",
+    "lucide": "^0.577.0",
+    "ml-random-forest": "2.1.0",
+    "papaparse": "^5.5.3",
+    "trading-signals": "8.4.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0",
+    "@types/node": "^24.9.1",
+    "@types/papaparse": "^5.3.16",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.3"
+  }
+}

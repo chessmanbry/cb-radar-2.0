@@ -2,3 +2,10 @@
 __pycache__/
 data/raw/
 probe*.py
+market/node_modules/
+market/dist/
+market/public/snapshot.json
+data/market-cache/
+.kronos/
+data/ownership-cache/
+market/.env*

@@ -390,3 +390,14 @@ button.badge:hover {box-shadow:inset 0 0 0 1px currentColor}
   .board-row small {display:inline;margin-left:3px;font-size:11px}
   .activity-line {grid-template-columns:77px 1fr 77px 42px;gap:4px;font-size:11px}
 }
+
+#tabs {overflow-x:auto;white-space:nowrap}
+#tabs button {flex-shrink:0}
+#journal {color:var(--accent)}
+.journal {clear:both;line-height:1.75}
+.journal button {border:1px solid var(--border);margin:3px}
+.journal a,.journal strong {color:var(--accent)}
+.journal p {white-space:pre-wrap;overflow-wrap:anywhere}
+.journal section {border-top:1px solid var(--border);padding:14px 0;gap:4px}
+.journal section p {margin:0}
+.journal textarea {width:100%;box-sizing:border-box;min-height:80px}

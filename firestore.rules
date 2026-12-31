@@ -34,6 +34,29 @@ service cloud.firestore {
           request.resource.data.logins == resource.data.logins &&
           request.resource.data.lastLogin == resource.data.lastLogin));
     }
+    match /studies/{code}/posts/{id} {
+      allow list: if verified() && request.query.limit <= 50;
+      allow create: if verified() && code in ['2474','3481','8105'] &&
+        request.resource.data.keys().hasOnly(['uid','message','created']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.created == request.time &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 2 && request.resource.data.message.size() <= 800 &&
+        getAfter(/databases/$(database)/documents/studyLimit/$(request.auth.uid)).data.id == id &&
+        getAfter(/databases/$(database)/documents/studyLimit/$(request.auth.uid)).data.code == code &&
+        getAfter(/databases/$(database)/documents/studyLimit/$(request.auth.uid)).data.last == request.time;
+      allow delete: if owner();
+    }
+    match /studyLimit/{uid} {
+      function validPost() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['last','code','id']) && d.last == request.time &&
+          d.code in ['2474','3481','8105'] && d.id is string && d.id.matches('[a-zA-Z0-9]{20}') &&
+          getAfter(/databases/$(database)/documents/studies/$(d.code)/posts/$(d.id)).data.created == request.time &&
+          (resource == null || request.time > resource.data.last + duration.value(1,'m'));
+      }
+      allow create, update: if verified() && uid == request.auth.uid && validPost();
+    }
     match /feedback/{id} {
       allow create: if request.auth != null &&
         request.resource.data.keys().hasOnly(['message','created']) &&

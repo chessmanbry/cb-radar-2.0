@@ -168,6 +168,7 @@ async function dashboard() {
 }
 
 export function initAccount() {
+  $("journal").onclick=()=>journal(0)
   $('dismiss').onclick = ()=>modal.close()
   modal.onclose=()=>{ body.replaceChildren();message('') }
   $('suggest').onclick=suggest
@@ -194,4 +195,87 @@ export function initAccount() {
       if (auth.currentUser?.uid===user.uid) $('console').hidden=!owner.exists()
     } catch { /* Non-admin accounts cannot read the owner record. */ }
   })
+}
+
+const studies = [
+  ['2474','可成','206.50','AI 訂單能否帶動毛利率回升？',
+   '第三季 AI 營收占比已達雙位數，但毛利率降至 21.99%。11 月營收 16.07 億元，年增 5.6%。',
+   '三檔中較看好可成溫和回升。先看第四季毛利率能否高於第三季，再看 2027 年首季營業利益能否轉正。若營收成長仍伴隨毛利率下滑，應下修復甦預期。',
+   'https://news.cnyes.com/news/id/6651346'],
+  ['3481','群創','30.05','獲利改善能否延續？',
+   '第三季每股盈餘 0.96 元，毛利率由去年同期的 7.89% 升至 14.85%。11 月營收年增 2.43%，低於前十一月累計的 9.07%。',
+   '毛利已有改善，但單季獲利不足以支持股價大幅重估。接下來比較面板報價與營業利益，若報價走弱且毛利率回落，大幅反彈的依據就會減少。',
+   'https://www.moneydj.com/kmdj/news/newsviewer.aspx?a=53e38d68-b7e1-4ecc-bd1d-c1af8a2ca260'],
+  ['8105','凌巨','11.05','營收何時止跌？',
+   '第三季毛利率 5.52%，每股虧損 0.05 元。9 至 11 月營收依序為 7.02、6.51、6.42 億元，11 月年減 10.87%。',
+   '仍在等本業回穩。先觀察連續兩月營收年減幅是否縮小，再看單季營業利益能否轉正。若營收續降，即使股價反彈，也缺少獲利支撐。',
+   'https://www.giantplus.com/news/finance']
+]
+function journal(index:number) {
+  open('個人研究股票 · 2027 展望',true)
+  const panel=document.createElement('div')
+  panel.className='journal'
+  body.append(panel)
+  studies.forEach(([code,name],i)=>button(panel,name+' '+code,()=>journal(i),index===i))
+  const [code,name,price,title,facts,view,url]=studies[index]
+  text(panel,'h3',name+'｜'+title)
+  text(panel,'strong','2026/12/31 收盤 '+price+' 元')
+  text(panel,'p',facts)
+  text(panel,'p',view)
+  for(const [label,href] of [['研究資料',url],['營收紀錄','https://tw.stock.yahoo.com/quote/'+code+'.TW/revenue']]){
+    const link=document.createElement('a')
+    link.href=href
+    link.textContent=label+'　'
+    link.target='_blank'
+    link.rel='noopener noreferrer'
+    panel.append(link)
+  }
+  text(panel,'small','資料截至 2026/12/31，僅供研究。')
+  text(panel,'h3',name+'討論 · 最新 50 則')
+  const user=auth?.currentUser
+  if(!user?.emailVerified || !db){
+    text(panel,'p','請登入已驗證信箱的帳號後閱讀與留言。')
+    if(auth) button(panel,'帳號／登入',()=>profile())
+    return
+  }
+  const database=db
+  const posts=collection(database,'studies',code,'posts')
+  const input=document.createElement('textarea')
+  input.maxLength=800
+  input.placeholder='分享你的觀察（2–800 字）。會員可見，請勿提供個資。'
+  input.setAttribute('aria-label',name+'留言')
+  panel.append(input)
+  const list=document.createElement('div')
+  let version=0
+  async function refresh(){
+    const current=++version
+    list.textContent='讀取中…'
+    try {
+      const result=await getDocs(query(posts,orderBy('created','desc'),limit(50)))
+      if(current!==version || !panel.isConnected) return
+      list.textContent=result.empty?'還沒有留言，歡迎分享第一則觀察。':''
+      for(const post of result.docs){
+        const data=post.data()
+        const row=document.createElement('section')
+        list.append(row)
+        text(row,'small',(data.uid===user?.uid?'我':'會員')+' · '+data.created.toDate().toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}))
+        text(row,'p',data.message)
+      }
+    } catch { if(current===version) list.textContent='暫時無法讀取討論，請稍後重新整理。' }
+  }
+  button(panel,'送出留言',async()=>{
+    const content=input.value.trim()
+    if(content.length<2) return message('請輸入至少兩個字。')
+    const ref=doc(posts)
+    const batch=writeBatch(database)
+    batch.set(ref,{uid:user.uid,message:content,created:serverTimestamp()})
+    batch.set(doc(database,'studyLimit',user.uid),{code,id:ref.id,last:serverTimestamp()})
+    try { await batch.commit() }
+    catch { if(panel.isConnected) message('留言未送出。每分鐘限一則，請確認連線與帳號權限。'); return }
+    if(input.value.trim()===content) input.value=''
+    await refresh()
+  },true)
+  button(panel,'重新整理',refresh)
+  panel.append(list)
+  void refresh()
 }

@@ -1,0 +1,25 @@
+name: digiRunner isolated smoke test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Start isolated official image
+        run: docker compose -f gateway/compose.yml up -d
+      - name: Verify digiRunner UI and direct public upstream contract
+        run: python gateway/check.py
+      - name: Diagnose isolated container failure
+        if: failure()
+        run: |
+          docker compose -f gateway/compose.yml ps -a
+          docker compose -f gateway/compose.yml logs | grep -Ei 'Tomcat started|Netty started|Started .*Application in |Could not start|FAILED TO START' | cut -c 1-200 || true
+      - name: Stop isolated gateway
+        if: always()
+        run: docker compose -f gateway/compose.yml down

@@ -1,0 +1,40 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CB Radar 2.0 public market snapshot",
+    "version": "2.0.0",
+    "description": "Read-only end-of-day public market research snapshot. No user data or licensed individual data feeds."
+  },
+  "servers": [
+    {"url": "https://chessmanbry.github.io/cb-radar-2.0"}
+  ],
+  "paths": {
+    "/snapshot.json": {
+      "get": {
+        "operationId": "getPublicMarketSnapshot",
+        "summary": "Read the most recently published end-of-day snapshot",
+        "responses": {
+          "200": {
+            "description": "Public market snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["day", "calendar", "stocks", "events"],
+                  "properties": {
+                    "day": {"type": "string", "format": "date"},
+                    "calendar": {"type": "array", "items": {"type": "string", "format": "date"}},
+                    "stocks": {"type": "object", "additionalProperties": {"type": "object"}},
+                    "events": {"type": "array", "items": {"type": "object"}},
+                    "riskModel": {"type": "object", "nullable": true},
+                    "research": {"type": "object", "nullable": true}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
